@@ -724,7 +724,7 @@ setup_iptables() {
     iptables -A INPUT -i lo -j ACCEPT
 
     if [ -n "$docker_network" ]; then
-        iptables -A INPUT -s "$docker_network" -j ACCEPT
+        iptables -A INPUT -s "$docker_network" -p tcp --dport "$PROXY_PORT" -j ACCEPT
     fi
 
     # External proxy access (if explicitly enabled)
@@ -966,7 +966,7 @@ setup_ip6tables() {
     ipt6 -A INPUT -i lo -j ACCEPT
 
     if [ -n "$docker6_network" ]; then
-        ipt6 -A INPUT -s "$docker6_network" -j ACCEPT
+        ipt6 -A INPUT -s "$docker6_network" -p tcp --dport "$PROXY_PORT" -j ACCEPT
     fi
 
     # External proxy access (if explicitly enabled)

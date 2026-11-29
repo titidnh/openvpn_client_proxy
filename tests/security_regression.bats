@@ -524,3 +524,10 @@ leaky_dns_rules() {
     run ! grep -q -- '--uid-owner vpn ' "$IPT_LOG"
 }
 
+@test "SEC-5: docker network may only reach the proxy port" {
+    ip() { echo "2: eth0    inet 172.18.0.2/16 brd 172.18.255.255 scope global eth0"; }
+    setup_iptables 2>/dev/null
+    grep -q -- '-A INPUT -s 172.18.0.2/16 -p tcp --dport 3128 -j ACCEPT' "$IPT_LOG"
+    run ! grep -q -- '-A INPUT -s 172.18.0.2/16 -j ACCEPT' "$IPT_LOG"
+}
+

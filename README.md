@@ -1066,6 +1066,8 @@ export HTTPS_PROXY="http://alice:s3cr3t!@127.0.0.1:3128"
 | **Internal Docker network** | Place containers on a named bridge, do not publish port `PROXY_PORT` on the host |
 | **Host firewall** | Allow port `PROXY_PORT` only from trusted IPs via `iptables` / `ufw` |
 
+Sans `PROXY_USER`, tout conteneur du même réseau Docker peut utiliser le proxy sur `PROXY_PORT` (seul ce port est ouvert).
+
 ---
 
 ## Supervision & Auto-Restart
