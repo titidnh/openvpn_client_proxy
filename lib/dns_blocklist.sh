@@ -14,7 +14,7 @@
 # le conteneur)
 # shellcheck source=/dev/null
 if [ "${COMMON_SH_LOADED:-}" != "true" ]; then
-    source "/usr/local/lib/common.sh"
+    source "${LIB_DIR:-/usr/local/lib}/common.sh"
 fi
 
 download_blocklists() {

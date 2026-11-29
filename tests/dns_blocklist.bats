@@ -19,12 +19,14 @@ setup() {
     export ENABLE_DNS_BLOCKLIST=true
     export DNS_BLOCKLIST_URLS=""
     export DNS_BLOCKLIST_ALLOWLIST=""
+    export LIB_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")/../lib" && pwd)"
     
     # Create directories
     mkdir -p "$DNS_BLOCKLIST_RAW_DIR" "$(dirname "$DNS_BLOCKLIST_COMPILED_UNBOUND")"
     
     # Source required libraries
     source "$(dirname "$BATS_TEST_FILENAME")"/../lib/common.sh
+    init_environment 2>/dev/null
     source "$(dirname "$BATS_TEST_FILENAME")"/../lib/dns_blocklist.sh
 }
 
