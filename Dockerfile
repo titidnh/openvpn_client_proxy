@@ -64,14 +64,19 @@ RUN apk add --no-cache curl tar \
 FROM alpine:3.24 AS netbird-dl
 
 ARG TARGETARCH
-ARG NETBIRD_VERSION=0.81.3
-ARG NETBIRD_SHA256_AMD64=cbdea310068e35449f034544d5137fefee8f6d948fffd020883ffc8b3bab63b1
-ARG NETBIRD_SHA256_ARM64=980eef938177108bdfa7d802566b6309123592a58631349a78f11cd97c76c22d
+ARG NETBIRD_VERSION=0.84.0
+ARG NETBIRD_SHA256_AMD64=2d570cd4edba9231bb2d71133d6d8128c19073d189ec319631ca43429b9e614e
+ARG NETBIRD_SHA256_ARM64=8099c6095ff6dfe4468ae23095c65850d5c4ae3c823492e73574984d3553816e
 # ARM32 (linux/arm/v7): NetBird does not publish an "arm" asset for the main
 # binary; the linux_armv6 asset (GOARM=6, fingerprint below) is used instead -
 # a GOARM=6 binary runs natively on any armv7 CPU (Raspberry Pi 2/3/4 on a
 # 32-bit OS, etc.). NB_ASSET_ARCH handles the arch mapping.
-ARG NETBIRD_SHA256_ARM=d3f8b25610bbd5bff86aa70cc5e11334c43589c5ff1873c9536732cbec616f01
+# NetBird 0.84.0 note: the CLI reorganization (flags scoped per command, env
+# vars read only for the flags of the executed command) keeps this image's
+# invocation compatible - `netbird up --foreground-mode` still exists and
+# `up` still honors NB_SETUP_KEY / NB_MANAGEMENT_URL (verified in the
+# v0.84.0 source: client/cmd/root.go SetFlagsFromEnvVars).
+ARG NETBIRD_SHA256_ARM=c31d6496120b42a723e338d2a8444e7d0fc242a18697f1a098e0872812abb0e7
 
 RUN apk add --no-cache curl tar \
  && ARCH="${TARGETARCH:-amd64}" \

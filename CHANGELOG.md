@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **NetBird pinned version 0.81.3 → 0.84.0**: the 0.81.3 client binary was built with Go 1.26.7, whose standard library is affected by CVE-2026-111943, CVE-2026-78667, CVE-2026-78669 and CVE-2026-97031 (fixed in go1.26.9 / go1.26.10; 0.84.0 is built with go1.26.10). SHA256 build args updated for amd64/arm64/arm from the official `netbird_0.84.0_checksums.txt` release asset. The 0.84.0 CLI reorganization was checked against the v0.84.0 source: `netbird up --foreground-mode` still exists and `up` still reads `NB_SETUP_KEY` / `NB_MANAGEMENT_URL`, so the container invocation is unchanged. The remaining image scanner findings (`golang.org/x/net` on both binaries, `google.golang.org/grpc` on NetBird) track dependencies that upstream has not bumped in any released version yet; they will be cleared by the next re-pinning when upstream ships them.
+
 ## [3.2.0] - 2026-11-29
 
 ### Added
