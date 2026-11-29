@@ -155,7 +155,13 @@ leaky_dns_rules() {
 }
 
 @test "S3: privoxy is started as an unprivileged user" {
-    grep -q -- '--user "${PROXY_RUN_USER:-vpn}"' "$REPO/scripts/start.sh"
+    grep -q -- '--user "${PROXY_RUN_USER:-webproxy}"' "$REPO/scripts/start.sh"
+}
+
+@test "SEC-1: privoxy and openvpn do not share a user" {
+    grep -q 'PROXY_RUN_USER:=webproxy' "$REPO/lib/common.sh"
+    run ! grep -q 'PROXY_RUN_USER' "$REPO/scripts/openvpn.sh"
+    grep -q -- '--user vpn' "$REPO/scripts/openvpn.sh"
 }
 
 @test "SEC-3: tinyproxy drops privileges" {
@@ -303,6 +309,7 @@ leaky_dns_rules() {
     local sec
     for sec in false true; do
         ENABLE_DNSSEC="$sec"
+        # shellcheck disable=SC2218
         configure_dnsmasq
         grep -q "conf-file=${DNS_BLOCKLIST_COMPILED_DNSMASQ}" "$DNSMASQ_CONF"
     done

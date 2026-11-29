@@ -756,7 +756,7 @@ configure_privoxy_auth() {
     # wide for reading (644): the Privoxy config contains no secret
     # (auth is handled by tinyproxy) and stat() requires traversing the
     # directory - a mode too strict makes the daemon startup fail.
-    chown "${PROXY_RUN_USER:-vpn}":"${PROXY_RUN_USER:-vpn}" "$PRIVOXY_CONF" 2>/dev/null || true
+    chown "${PROXY_RUN_USER:-webproxy}":"${PROXY_RUN_USER:-webproxy}" "$PRIVOXY_CONF" 2>/dev/null || true
     chmod 644 "$PRIVOXY_CONF" 2>/dev/null || true
     chmod a+rx "$(dirname "$PRIVOXY_CONF")" 2>/dev/null || true
     log_json DEBUG "configure_privoxy_auth" \
@@ -936,7 +936,7 @@ init_environment() {
     
     # Security
     : "${DROP_CAPS:=false}"
-    : "${PROXY_RUN_USER:=vpn}"
+    : "${PROXY_RUN_USER:=webproxy}"
     : "${PROXY_ALLOW_PRIVATE_NETWORKS:=false}"
     : "${ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY:=false}"
     

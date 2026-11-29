@@ -296,7 +296,7 @@ setup_proxy_egress_filter() {
         return 0
     fi
 
-    local user="${PROXY_RUN_USER:-vpn}"
+    local user="${PROXY_RUN_USER:-webproxy}"
     local net
 
     iptables -N PROXY_EGRESS 2>/dev/null || iptables -F PROXY_EGRESS
@@ -324,7 +324,7 @@ setup_proxy_egress_filter() {
 setup_proxy_egress_filter_v6() {
     [ "${PROXY_ALLOW_PRIVATE_NETWORKS:-false}" = "true" ] && return 0
 
-    local user="${PROXY_RUN_USER:-vpn}"
+    local user="${PROXY_RUN_USER:-webproxy}"
     local net
 
     ipt6 -N PROXY_EGRESS 2>/dev/null || ipt6 -F PROXY_EGRESS
