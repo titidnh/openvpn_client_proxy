@@ -180,9 +180,8 @@ teardown() {
     
     # Should not fail even if rule doesn't exist
     run ipt_del_853 "$test_ip"
-    # iptables -D returns 1, but we suppress with 2>/dev/null || true
-    # So overall result should be success (no error propagated)
-    [ "$status" -eq 0 ] || [ "$status" -eq 1 ]  # Tolerant check
+    # iptables -D returns 1, but ipt_del_853 suppresses it with "|| true".
+    [ "$status" -eq 0 ]
 }
 
 # ============================================================================
