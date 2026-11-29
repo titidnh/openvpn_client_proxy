@@ -50,13 +50,14 @@ services:
     # /run (dnsmasq, unbound, privoxy, tinyproxy, VPN_PUSHED_DNS_FILE), the
     # metrics in /var/tmp, the daemon logs in /var/log - persistent data
     # stays in the named volumes below.
-    # /tmp is covered by the blocklist-cache volume (do not stack a
-    # tmpfs AND a volume on the same path). To return to the previous
-    # behavior: read_only: false.
+    # /tmp is mounted as tmpfs (ephemeral runtime state); blocklist cache
+    # persists in /var/cache/vpn-proxy via the named volume below.
+    # To return to the previous behavior: read_only: false.
     # docker run equivalent:
     #   --read-only --tmpfs /run --tmpfs /var/tmp --tmpfs /var/log
     read_only: true
     tmpfs:
+      - /tmp
       - /run
       - /var/tmp
       - /var/log
@@ -131,7 +132,7 @@ services:
       # Persistent NetBird data (peer identity)
       - netbird-data:/var/lib/netbird
       # Blocklist cache (optional)
-      - blocklist-cache:/tmp
+      - blocklist-cache:/var/cache/vpn-proxy
       # D2: persistent DNSSEC root anchor (root.key) and RFC 5011 state -
       # without a volume, each container recreation starts from zero.
       - unbound-anchor:/var/lib/unbound
@@ -176,6 +177,10 @@ services:
       
       # DNS Blocklist disabled
       ENABLE_DNS_BLOCKLIST: "false"
+      DNS_BLOCKLIST_RAW_DIR: /var/cache/vpn-proxy/raw
+      DNS_BLOCKLIST_COMPILED_DNSMASQ: /var/cache/vpn-proxy/dnsmasq.conf
+      DNS_BLOCKLIST_COMPILED_UNBOUND: /var/cache/vpn-proxy/unbound.conf
+      DNS_BLOCKLIST_STATE_FILE: /var/cache/vpn-proxy/last_download
       
       # No proxy authentication
       PROXY_USER: ""
