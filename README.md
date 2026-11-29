@@ -252,6 +252,8 @@ mypassword
 - No trailing spaces or blank lines
 
 > ⚠️ Restrict file permissions: `chmod 600 vpn.auth`
+>
+> ⚠️ WireGuard: `chmod 600 vpn/wg0.conf` (the file contains the private key)
 
 ---
 
@@ -700,8 +702,8 @@ DNS_BLOCKLIST_URLS: >
 ```
 
 At compile time, the container logs the number of rules extracted from each list
-(`msg: "règles chargées depuis la liste"`, one log line per URL, with `liste=` and
-`regles=` fields), plus the total deduplicated domain count. A list that yields
+(`msg: "rules loaded from the list"`, one log line per URL, with `list=` and
+`rules=` fields), plus the total deduplicated domain count. A list that yields
 **zero rules** — typically an unrecognized format — is logged as a `WARN`, so a
 silently unapplied blocklist is immediately visible in the logs.
 
@@ -999,7 +1001,7 @@ By default, Privoxy listens on `0.0.0.0:PROXY_PORT` (default: `3128`) with **no 
 When you set both `PROXY_USER` and `PROXY_PASS`, the container automatically activates **HTTP Basic Authentication**:
 
 ```
-Client → tinyproxy :PROXY_PORT (Basic Auth check, 407 + CONNECT natifs) → Privoxy 127.0.0.1:PROXY_PORT+1 → VPN tunnel
+Client → tinyproxy :PROXY_PORT (Basic Auth check, 407 + native CONNECT) → Privoxy 127.0.0.1:PROXY_PORT+1 → VPN tunnel
 ```
 
 **Example with PROXY_PORT=3128 (default):**
@@ -1280,7 +1282,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 192M   # tinyproxy frontal requires a bit more memory
+          memory: 192M   # tinyproxy front-end requires a bit more memory
     cap_add:
       - NET_ADMIN
     devices:

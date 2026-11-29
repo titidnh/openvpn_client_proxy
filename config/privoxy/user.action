@@ -1,132 +1,132 @@
 ###############################################################################
-# user.action - Surcharges personnelles pour Privoxy
+# user.action - Personal overrides for Privoxy
 # 
-# Ce fichier est chargé APRÈS default.action : il peut activer, désactiver
-# ou remplacer n'importe quelle règle de default.action.
+# This file is loaded AFTER default.action: it can enable, disable
+# or replace any rule of default.action.
 # 
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT
+# Author: Vibe Code (2026 improvement)
+# License: MIT
 # Version: 2.0.0
 # 
 # Documentation: https://www.privoxy.org/user-manual/actions-file.html
 ###############################################################################
 
 ##
-## PROFILS DE FILTRAGE (PROXY_PROFILE)
+## FILTERING PROFILES (PROXY_PROFILE)
 ##
-## PROXY_PROFILE=normal   (défaut) - Filtrage modéré pour compatibilité maximum
-## PROXY_PROFILE=strict   - Filtrage agressif pour confidentialité maximale
+## PROXY_PROFILE=normal   (default) - Moderate filtering for maximum compatibility
+## PROXY_PROFILE=strict   - Aggressive filtering for maximum privacy
 ##
-## Changez le profil avec: docker run -e PROXY_PROFILE=strict ...
+## Change the profile with: docker run -e PROXY_PROFILE=strict ...
 ##
 
 ##
-## PROFIL NORMAL (défaut) - Filtrage compatible & efficace
-## Bloque tracking et publicités sans casser les sites web
+## NORMAL PROFILE (default) - Compatible & effective filtering
+## Blocks tracking and ads without breaking websites
 ##
 { -filter{remove-js-trackers} -filter{anti-fingerprint} }
 /
 
-# Exceptions de compatibilité - désactiver les filtres cassants sur certains domaines
-# À remplir au besoin - ex: streaming, banques, e-commerce
+# Compatibility exceptions - disable breaking filters on certain domains
+# Fill in as needed - e.g. streaming, banks, e-commerce
 # 
-# Syntaxe pour ajouter une exception:
-#   Les trois lignes suivantes (décommentées):
+# Syntax to add an exception:
+#   The following three lines (uncommented):
 #     { -filter{remove-js-trackers} -filter{anti-fingerprint} }
-#     .domaine-sensible.com
-#     .autre-domaine.local
+#     .sensitive-domain.com
+#     .other-domain.local
 
 ##
-## PROFIL STRICT - À activer via PROXY_PROFILE=strict
-## Filtrage maximal : bloque aussi les JS trackers et fingerprinting
-## ⚠️  Peut casser certains sites web (streaming, réseaux sociaux, etc.)
+## STRICT PROFILE - Enable via PROXY_PROFILE=strict
+## Maximum filtering: also blocks JS trackers and fingerprinting
+## ⚠️  May break some websites (streaming, social networks, etc.)
 ##
-# NOTE: Ne s'applique que si PROXY_PROFILE=strict est défini
-# (À configurer au démarrage du conteneur)
+# NOTE: Only applies if PROXY_PROFILE=strict is set
+# (To be configured when the container starts)
 
-# NOTE: Pour ajouter des exceptions en mode normal, suivez le format ci-dessus
+# NOTE: To add exceptions in normal mode, follow the format above
 
 ##
-## BLOCAGE PERSONNEL SUPPLÉMENTAIRE
+## ADDITIONAL PERSONAL BLOCKING
 ##
-## Ajoutez vos propres domaines à bloquer ici.
-## Format: décommentez et modifiez les lignes ci-dessous:
-##   { +block{NOM_DU_BLOC} }
-##   .domaine-a-bloquer.com
-##   .autre-domaine.com
+## Add your own domains to block here.
+## Format: uncomment and edit the lines below:
+##   { +block{BLOCK_NAME} }
+##   .domain-to-block.com
+##   .other-domain.com
 ##
-## Exemple commenté:
-## Les lignes suivantes (décommentées) bloqueraient domaine-a-bloquer.com:
-##   domaine-a-bloquer.com
-##   autre-domaine.com
+## Commented example:
+## The following lines (uncommented) would block domain-to-block.com:
+##   domain-to-block.com
+##   other-domain.com
 
 ##
 ## ===========================================================================
-## RECOMMANDATIONS 2026 POUR UNE CONFIDENTIALITÉ MAXIMALE
+## 2026 RECOMMENDATIONS FOR MAXIMUM PRIVACY
 ## ===========================================================================
 ##
-## 1. CONFIGURATIONS DNS (en parallèle à Privoxy)
-##    - Pi-hole, Unbound, ou NextDNS avec listes de blocage:
+## 1. DNS SETTINGS (alongside Privoxy)
+##    - Pi-hole, Unbound, or NextDNS with blocklists:
 ##      * Hagezi's Pro (ads, tracking, malware)
 ##      * StevenBlack's hosts (ads, social, fake akamai)
 ##      * ENS Adblock List (French-friendly)
 ##      * OISD Blocklist (comprehensive)
 ##
-## 2. PARAMÈTRES NAVIGATEUR (via user.action ou DNS)
-##    - Bloquer WebGL fingerprinting
-##    - Désactiver Storage Access API
-##    - Refuser FLoC / Topics API
-##    - Bloquer Web Share Target
-##    - Limiter User-Agent Reduction
-##    - Désactiver WebRTC (pour éviter les fuites IP)
+## 2. BROWSER SETTINGS (via user.action or DNS)
+##    - Block WebGL fingerprinting
+##    - Disable Storage Access API
+##    - Refuse FLoC / Topics API
+##    - Block Web Share Target
+##    - Limit User-Agent Reduction
+##    - Disable WebRTC (to avoid IP leaks)
 ##
-## 3. HEADERS AVANCÉS (à ajouter si besoin)
-##    - Permissions-Policy (ex: camera=(), microphone=(), geolocation=())
+## 3. ADVANCED HEADERS (to add if needed)
+##    - Permissions-Policy (e.g. camera=(), microphone=(), geolocation=())
 ##    - Strict-Transport-Security
 ##    - X-Content-Type-Options: nosniff
 ##    - X-Frame-Options: DENY
 ##    - Referrer-Policy: no-referrer
 ##
-## 4. BLOCAGE SUPPLÉMENTAIRE (moteurs alternatifs)
-##    - Utiliser Privy, Ghostery, uBlock Origin en plus de Privoxy
-##    - Activer "Hard Privacy" si disponible
-##    - Configurer des listes de blocage personnalisées
+## 4. ADDITIONAL BLOCKING (alternative engines)
+##    - Use Privy, Ghostery, uBlock Origin in addition to Privoxy
+##    - Enable "Hard Privacy" if available
+##    - Configure custom blocklists
 ##
 ## 5. VPN + PROXY
-##    - Cette config utilise VPN + Privoxy (double couche)
-##    - Assurez-vous que le VPN ne fuite pas les DNS
-##    - Testez avec DNS leak test, IP leak test
-##    - Utilisez des outils comme: https://ipleak.net/
+##    - This setup uses VPN + Privoxy (double layer)
+##    - Make sure the VPN does not leak DNS
+##    - Test with DNS leak test, IP leak test
+##    - Use tools like: https://ipleak.net/
 ##
 ## 6. MAINTENANCE
-##    - Mettez à jour régulièrement les listes de filtres
-##    - Vérifiez les logs pour les faux positifs
-##    - Ajustez les règles en fonction de vos besoins spécifiques
+##    - Regularly update the filter lists
+##    - Check the logs for false positives
+##    - Adjust the rules to your specific needs
 ##
 ## ===========================================================================
-## EXEMPLES DE RÈGLES AVANCÉES
+## ADVANCED RULE EXAMPLES
 ## ===========================================================================
 ##
-## Bloquer tous les domaines contenant "tracking" ou "analytics"
-## Syntaxe (décommentée): { +block{Tracking} }
-## Puis ajouter les domaines:
+## Block all domains containing "tracking" or "analytics"
+## Syntax (uncommented): { +block{Tracking} }
+## Then add the domains:
 ##   /tracking/
 ##   /analytics/
 ##
-## Bloquer les requêtes vers des pays spécifiques (via IP)
-## Syntaxe (décommentée): { +block{GeoBlock} }
-## Puis ajouter les domaines:
+## Block requests to specific countries (via IP)
+## Syntax (uncommented): { +block{GeoBlock} }
+## Then add the domains:
 ##   .cn
 ##   .ru
 ##   .us
 ##
-## Désactiver le filtrage pour les mises à jour logicielles
-## Syntaxe (décommentée): { -filter{all} }
-## Puis ajouter les domaines:
+## Disable filtering for software updates
+## Syntax (uncommented): { -filter{all} }
+## Then add the domains:
 ##   .windowsupdate.com
 ##   .update.microsoft.com
 ##   .google.com/update
 
 ##
-## FIN DU FICHIER
+## END OF FILE
 ##

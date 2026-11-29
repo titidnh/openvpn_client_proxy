@@ -1,98 +1,98 @@
 ###############################################################################
-# user.filter — Filtres personnels supplémentaires
-# Chargé APRÈS default.filter. Ajouter ici tes filtres custom.
+# user.filter — Additional personal filters
+# Loaded AFTER default.filter. Add your custom filters here.
 ###############################################################################
 
 ##
 ## FILTER: strip-cookie-consent
-## Supprime les bandeaux de cookie consent (cosmétique, best-effort)
+## Removes cookie consent banners (cosmetic, best-effort)
 ##
-FILTER: strip-cookie-consent Suppression bandeaux cookie consent
+FILTER: strip-cookie-consent Remove cookie consent banners
 
 s/<div[^>]+(cookie-banner|cookie-consent|cookiebar|cookie-notice|gdpr-banner|cc-window)[^>]*>.*?<\/div>//igs
 s/<div[^>]+id=["\']?(CybotCookiebotDialog|onetrust-banner-sdk|sp-cc|truste-consent)[^"\']*["\']?[^>]*>.*?<\/div>//igs
 ##
 ## FILTER: remove-tracking-pixels-2026
-## Supprime les pixels de suivi, beacons, et web bugs modernes (2026)
+## Removes tracking pixels, beacons, and modern web bugs (2026)
 ##
-FILTER: remove-tracking-pixels-2026 Suppression pixels, beacons et web bugs
+FILTER: remove-tracking-pixels-2026 Remove pixels, beacons and web bugs
 
-# Pixels et beacons génériques
+# Generic pixels and beacons
 s/<img[^>]+(?:src|data-src)=["\']?(?:https?:|\/)\/?[^"\'>]*(?:pixel|beacon|tracking|analytics|gif|transparent|1x1)[^"\'>]*["\']?[^>]*(?:\/?>|>.*?<\/img>)//igs
 s/<img[^>]+(?:width|height)[^>]*=["\'](1|0)[^\'"][^>]*(?:\/?>|>.*?<\/img>)//igs
 s/<noscript[^>]*>.*?<img[^>]*>.*?<\/noscript>//igs
 
-# Tracking pixels spécifiques
+# Specific tracking pixels
 s/<img[^>]*src=["\'][^\'">]*(?:\/tr\?|google-analytics|facebook\.com\/tr|doubleclick\.net)[^"\'>]*["\'][^>]*(?:\/?>|>.*?<\/img>)//igs
 
-# Web fonts origin tracking (diminue les fingerprints)
+# Web fonts origin tracking (reduces fingerprints)
 s/<link[^>]*href=["\']https?:\/\/fonts\.googleapis\.com[^"\'>]*["\'][^>]*>//<igs
 
-# Iframes tracking et consentement
+# Tracking and consent iframes
 s/<iframe[^>]*(?:name|id|src|data-src)=["\']?(?:consent|tracking|analytics|pixel)[^"\'>]*["\']?[^>]*>.*?<\/iframe>//igs
 
 ##
 ## FILTER: strip-telemetry-js-2026
-## Supprime les scripts de télémétrie et collecte données avancés (2026)
+## Removes advanced telemetry and data collection scripts (2026)
 ##
-FILTER: strip-telemetry-js-2026 Suppression scripts télémétrie avancés
+FILTER: strip-telemetry-js-2026 Remove advanced telemetry scripts
 
-# Scripts de telemetrie navigateur
+# Browser telemetry scripts
 s/<script[^>]*(?:data-)?src=["\'][^"\'>]*(?:telemetry|usage-stats|crash-reporting|error-tracking)[^"\'>]*["\'][^>]*>.*?<\/script>//igs
 
-# Scripts de collecte comportementale (engagement, scroll, etc)
+# Behavioral collection scripts (engagement, scroll, etc)
 s/<script[^>]*(?:data-)?src=["\'][^"\'>]*(?:behavioral|engagement|scroll-tracking|interaction|keystroke)[^"\'>]*["\'][^>]*>.*?<\/script>//igs
 
-# Scripts d'apprentissage IA/ML données (2026)
+# AI/ML data training scripts (2026)
 s/<script[^>]*(?:data-)?src=["\'][^"\'>]*(?:ml-training|training-data|model-improvement|ai-collection)[^"\'>]*["\'][^>]*>.*?<\/script>//igs
 
-# Scripts CDP/DMP
+# CDP/DMP scripts
 s/<script[^>]*(?:data-)?src=["\'][^"\'>]*(?:\/cdp\/|\/dmp\/|segment\.io|tealium|rudderstack|mparticle|analytics\.js)[^"\'>]*["\'][^>]*>.*?<\/script>//igs
 
 ##
 ## FILTER: strip-consent-washing-2026
-## Combats les techniques de "consent washing" en 2026
+## Fights "consent washing" techniques in 2026
 ##
-FILTER: strip-consent-washing-2026 Suppression consentement cosmétique
+FILTER: strip-consent-washing-2026 Remove cosmetic consent
 
-# Éléments consent pré-sélectionnés (manipulation)
+# Pre-selected consent elements (manipulation)
 s/checked[^>]*(?=\s*(?:id|name)=["\']?(?:gdpr|cookie|consent|tracking))/disabled/igs
 
-# Overlay de consentement masquant contenu
+# Consent overlay hiding content
 s/<div[^>]*(?:overlay|modal)[^>]*(?:consent|privacy)[^>]*>.*?<\/div>//igs
 
-# "Dark patterns" - boutons Accept cachant déclinaison
+# "Dark patterns" - Accept buttons hiding the decline option
 s/<button[^>]*(?:onclick|class)[^>]*["\'][^"\'>]*(?:accept-all|accept-cookies)[^"\'>]*["\'][^>]*>/--transparent-->/igs
 
 ##
 ## FILTER: block-ads-js-aggressive-2026
-## Blocage agressif des scripts ads.js et pagead.js (2026)
+## Aggressive blocking of ads.js and pagead.js scripts (2026)
 ##
-FILTER: block-ads-js-aggressive-2026 Suppression agressive scripts ads/pagead
+FILTER: block-ads-js-aggressive-2026 Aggressive removal of ads/pagead scripts
 
-# Bloquer les chemins spécifiques recommandés par adblock tests
-# /pagead.js et /widget/ads patterns
+# Block the specific paths recommended by adblock tests
+# /pagead.js and /widget/ads patterns
 s/<script[^>]*(?:src|data-src)=["\'][^"\']*(?:\/pagead\.js|\/widget\/ads)[^"\']*["\'][^>]*>[\s\S]*?<\/script>//igs
 
-# Bloquer les balises script chargant ads.js et variantes
+# Block script tags loading ads.js and variants
 s/<script[^>]*(?:src|data-src)=["\'][^"\']*(?:ads\.js|pagead\.js|ads-\d+\.js|pagead-\d+\.js|widget\/ads)[^"\']*["\'][^>]*>[\s\S]*?<\/script>//igs
 
-# Bloquer les conteneurs/divs créés pour les ads Google
+# Block the containers/divs created for Google ads
 s/<div[^>]*(?:id|class)=["\'][^"\']*(?:google_ads|gpt-|adslot|adunit|ad-container|ad-widget)[^"\']*["\'][^>]*>[\s\S]*?<\/div>//igs
 s/<ins[^>]*(?:class)=["\'][^"\']*(?:adsbygoogle|google-ads)[^"\']*["\'][^>]*>[\s\S]*?<\/ins>//igs
 
-# Bloquer les styles spécifiques aux ad containers (empêche leur affichage même si le JS passe)
+# Block the styles specific to ad containers (prevents their display even if the JS goes through)
 s/\.adsbygoogle[^{]*{[^}]*}//igs
 s/\.google-ads-[^{]*{[^}]*}//igs
 
-# Bloc les scripts qui se déguisent en analytics mais chargent des ads
+# Block scripts disguised as analytics but loading ads
 s/<script[^>]*(?:src|data-src)=["\'][^"\']*(?:google(?:ads|analytics)|gstatic|ads\.google)[^"\']*["\'][^>]*>[\s\S]*?<\/script>//igs
 
-# Supprime les appels de fonction de chargement d'ads
+# Remove ad loading function calls
 s/<script[^>]*>[^<]*(?:googletag\.cmd\.push|adsbygoogle\.push|window\.adsbygoogle)[^<]*<\/script>//igs
 
 ##
-## Ajouter tes filtres custom ici
+## Add your custom filters here
 ##
-# FILTER: mon-filtre Description
+# FILTER: my-filter Description
 # s/pattern/replacement/ig

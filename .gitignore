@@ -1,15 +1,15 @@
 # ===========================================================================
 # .gitignore - openvpn_client_proxy
-# Review sécurité 2026-10 : aucun secret ne doit être versionné.
-# Le fichier .env a été retiré du dépôt : utilisez .env.example comme modèle.
+# Security review 2026-10: no secret must ever be committed.
+# The .env file has been removed from the repository: use .env.example as a template.
 # ===========================================================================
 
-# Configuration locale (peut contenir PROXY_PASS, TAILSCALE_AUTHKEY, ...)
+# Local configuration (may contain PROXY_PASS, TAILSCALE_AUTHKEY, ...)
 .env
 .env.*
 !.env.example
 
-# Profils VPN locaux (certificats, clés privées, vpn.auth, wg0.conf)
+# Local VPN profiles (certificates, private keys, vpn.auth, wg0.conf)
 vpn/
 *.ovpn
 *.key
@@ -17,7 +17,7 @@ vpn/
 *.crt
 *.p12
 
-# Divers locaux
+# Miscellaneous local files
 *.log
 *.tmp
 .DS_Store

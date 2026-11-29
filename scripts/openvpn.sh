@@ -1,33 +1,33 @@
 #!/bin/bash
 
 # ===========================================================================
-# openvpn.sh - Script de lancement d'OpenVPN
+# openvpn.sh - OpenVPN startup script
 # 
-# Ce script lance OpenVPN avec la configuration spécifiée.
-# Il est conçu pour être appelé par le superviseur principal (start.sh).
+# This script starts OpenVPN with the specified configuration.
+# It is designed to be called by the main supervisor (start.sh).
 # 
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT
+# Author: Vibe Code (2026 improvement)
+# License: MIT
 # Version: 3.1.0
 # ===========================================================================
 
 set -euo pipefail
 
-# Charger les fonctions communes
+# Load common functions
 source "/usr/local/lib/common.sh"
 
-# Initialiser l'environnement
+# Initialize the environment
 init_environment
 
 # ===========================================================================
 # Configuration
 # ===========================================================================
 
-# Dossier et fichier de configuration OpenVPN
+# OpenVPN configuration directory and file
 dir="${DEFAULT_VPN_DIR}"
 conf="${dir}/vpn.conf"
 
-# Vérifier que le fichier de configuration existe
+# Check that the configuration file exists
 if [ ! -f "$conf" ]; then
     log_json ERROR "openvpn.sh" \
         "Configuration file not found" \
@@ -35,7 +35,7 @@ if [ ! -f "$conf" ]; then
     exit 1
 fi
 
-# Vérifier que le dossier existe
+# Check that the directory exists
 if [ ! -d "$dir" ]; then
     log_json ERROR "openvpn.sh" \
         "Configuration directory not found" \
@@ -43,28 +43,28 @@ if [ ! -d "$dir" ]; then
     exit 1
 fi
 
-# Vérifier que OpenVPN est installé
+# Check that OpenVPN is installed
 if ! command_exists openvpn; then
     log_json ERROR "openvpn.sh" "openvpn command not found"
     exit 1
 fi
 
 # ===========================================================================
-# Exécution
+# Execution
 # ===========================================================================
 
-# v8 : si le pare-feu a resolu les remotes (VPN_REMOTE_MAP, "host=ip1,ip2 ..."),
-# ecrire une config OU les lignes remote host sont remplacees par les IPs
-# resolues - OpenVPN ne doit PAS re-resoudre le hostname, sinon il peut
-# obtenir une autre IP du round-robin DNS, bloquee par le kill switch.
+# v8: if the firewall has resolved the remotes (VPN_REMOTE_MAP, "host=ip1,ip2 ..."),
+# write a config WHERE the remote host lines are replaced by the resolved
+# IPs - OpenVPN must NOT re-resolve the hostname, otherwise it may get
+# another IP from the DNS round-robin, blocked by the kill switch.
 if [ -n "${VPN_REMOTE_MAP:-}" ]; then
-    # /vpn est souvent monte en lecture seule (volume ro) - la config
-    # resolue est ecrite dans un tmpfs (memoire), JAMAIS dans /tmp :
-    # docker-compose.yml monte un volume nomme persistant sur /tmp, et la
-    # config copiee embarque les secrets inline (<key>, <auth-user-pass>).
-    # umask 077 : le fichier est cree en 600 (pas de fenetre en 644).
-    # --cd reste sur $dir pour les certificats/cles relatifs de la config
-    # d origine.
+    # /vpn is often mounted read-only (ro volume) - the resolved config is
+    # written to a tmpfs (memory), NEVER to /tmp: docker-compose.yml mounts a
+    # named persistent volume on /tmp, and the copied config embeds the
+    # inline secrets (<key>, <auth-user-pass>).
+    # umask 077: the file is created with mode 600 (no 644 window).
+    # --cd stays on $dir for the relative certificates/keys of the original
+    # config.
     umask 077
     resolved_conf="$(mktemp /dev/shm/vpn.resolved.XXXXXX 2>/dev/null \
         || mktemp /run/vpn.resolved.XXXXXX 2>/dev/null \
@@ -77,9 +77,9 @@ if [ -n "${VPN_REMOTE_MAP:-}" ]; then
                 hosts[kv[1]] = kv[2]
             }
         }
-        # v8-3.2 : meme nettoyage que parse_vpn_remotes (BOM UTF-8, CR) -
-        # sinon un remote en 1re ligne avec BOM n est pas reecrit et
-        # OpenVPN re-resout le hostname (IP non autorisee, kill switch).
+        # v8-3.2: same cleanup as parse_vpn_remotes (UTF-8 BOM, CR) -
+        # otherwise a remote on the first line with a BOM is not rewritten and
+        # OpenVPN re-resolves the hostname (unauthorized IP, kill switch).
         { sub(/^\xef\xbb\xbf/, ""); sub(/\r$/, "") }
         {
             if ($1 == "remote" && ($2 in hosts)) {
@@ -100,7 +100,7 @@ if [ -n "${VPN_REMOTE_MAP:-}" ]; then
         }
         END {
             if (left)
-                print "WARN: remote hostname non epingle par VPN_REMOTE_MAP: " left > "/dev/stderr"
+                print "WARN: remote hostname not pinned by VPN_REMOTE_MAP: " left > "/dev/stderr"
         }
     ' "$conf" > "$resolved_conf" || true
     if [ -s "$resolved_conf" ]; then
@@ -114,13 +114,13 @@ if [ -n "${VPN_REMOTE_MAP:-}" ]; then
     fi
 fi
 
-# R1 (review sécurité 2026-10) : openvpn tourne sinon en root pendant toute
-# sa vie, alors qu il traite des options poussees par le serveur VPN
-# (routes, dhcp-option, scripts up/down). --user/--group abandonnent les
-# privileges une fois le tun cree ; --persist-tun/--persist-key permettent
-# les reconnexions SIGUSR1 sans re-ouvrir /dev/net/tun (impossible en
-# non-root). Desactivation explicite : OPENVPN_DROP_PRIVILEGES=false
-# (ex: config avec scripts up/down exigeant root).
+# R1 (security review 2026-10): otherwise openvpn runs as root for its entire
+# life, while it processes options pushed by the VPN server
+# (routes, dhcp-option, up/down scripts). --user/--group drop privileges
+# once the tun device is created; --persist-tun/--persist-key allow SIGUSR1
+# reconnects without re-opening /dev/net/tun (impossible as non-root).
+# Explicit opt-out: OPENVPN_DROP_PRIVILEGES=false
+# (e.g. config with up/down scripts requiring root).
 extra_flags=()
 if [ "${OPENVPN_DROP_PRIVILEGES:-true}" = "true" ]; then
     extra_flags+=(--user vpn --group vpn --persist-tun --persist-key)
@@ -128,13 +128,13 @@ if [ "${OPENVPN_DROP_PRIVILEGES:-true}" = "true" ]; then
         "privilege drop enabled - openvpn will run as vpn:vpn after tun setup"
 fi
 
-# DNS_FROM_VPN : capter les dhcp-option DNS poussés par le serveur.
-# --up s'exécute en root AVANT le drop de privilèges ; --route-up couvre
-# les reconnexions SIGUSR1 (--persist-tun rejoue route-up, pas up) et
-# s'exécute en utilisateur vpn - start_openvpn_local (start.sh) pré-créé le
-# fichier cible vpn:vpn. Le hook ne capture QUE les dhcp-option DNS (les
-# options de routage/scripts restent ignorées : script-security 2 est requis
-# pour les hooks externes mais aucun autre hook n'est déclaré ici).
+# DNS_FROM_VPN: capture the DNS dhcp-options pushed by the server.
+# --up runs as root BEFORE the privilege drop; --route-up covers SIGUSR1
+# reconnects (--persist-tun replays route-up, not up) and runs as user vpn -
+# start_openvpn_local (start.sh) pre-creates the target file as vpn:vpn.
+# The hook captures ONLY the DNS dhcp-options (routing/script options remain
+# ignored: script-security 2 is required for external hooks but no other
+# hook is declared here).
 if [ "${DNS_FROM_VPN:-false}" = "true" ]; then
     extra_flags+=(--script-security 2
                   --up /usr/local/bin/vpn-dns-up.sh

@@ -1,14 +1,14 @@
 ###############################################################################
-# default.filter — Filtres de nettoyage headers, URLs et HTML
+# default.filter — Header, URL and HTML cleanup filters
 ###############################################################################
 
 ##
 ## FILTER: remove-proxy-headers
-## Supprime les headers révélateurs dans les requêtes et réponses
+## Removes revealing headers in requests and responses
 ##
-FILTER: remove-proxy-headers Suppression headers proxy et tracking
+FILTER: remove-proxy-headers Remove proxy and tracking headers
 
-# Headers de forwarding IP
+# IP forwarding headers
 s/^X-Forwarded-For:.*\n//im
 s/^Forwarded:.*\n//im
 s/^Forwarded-For:.*\n//im
@@ -19,7 +19,7 @@ s/^X-Real-IP:.*\n//im
 s/^Via:.*\n//im
 s/^Proxy-Connection:.*\n//im
 
-# Headers de tracing distribué (OpenTelemetry / W3C)
+# Distributed tracing headers (OpenTelemetry / W3C)
 s/^traceparent:.*\n//im
 s/^tracestate:.*\n//im
 s/^baggage:.*\n//im
@@ -31,7 +31,7 @@ s/^X-B3-Sampled:.*\n//im
 s/^X-Amzn-Trace-Id:.*\n//im
 s/^X-Request-Id:.*\n//im
 
-# Headers navigateur fingerprint
+# Browser fingerprint headers
 s/^Referer:.*\n//im
 s/^Sec-CH-UA[^:]*:.*\n//img
 s/^Sec-Fetch-[^:]+:.*\n//img
@@ -113,9 +113,9 @@ s/^X-Web3-User:.*\n//im
 
 ##
 ## FILTER: remove-js-trackers
-## Supprime les scripts de tracking JavaScript courants
+## Removes common JavaScript tracking scripts
 ##
-FILTER: remove-js-trackers Suppression scripts tracking JavaScript
+FILTER: remove-js-trackers Remove JavaScript tracking scripts
 
 # Google Ads & Analytics scripts (ads.js, pagead.js, etc)
 s/<script[^>]*(?:data-)?src=["\'][^"\'>]*(?:\/ads\.js|\/pagead\.js|\/widget\/ads|ads\.google\.com)[^"\'>]*["\'][^>]*>.*?<\/script>//igs
@@ -142,20 +142,20 @@ s/<script[^>]*(?:data-)?src=["\'][^"\'>]*mixpanel\.com[^"\'>]*["\'][^>]*>.*?<\/s
 # Segment
 s/<script[^>]*(?:data-)?src=["\'][^"\'>]*cdn\.segment\.com[^"\'>]*["\'][^>]*>.*?<\/script>//igs
 
-# Autres networks d'ads courants
+# Other common ad networks
 s/<script[^>]*(?:data-)?src=["\'][^"\'>]*(?:doubleclick\.net|adnxs\.com|criteo\.com|rubiconproject\.com|pubmatic\.com)[^"\'>]*["\'][^>]*>.*?<\/script>//igs
 
-# Blocage des scripts inlines d'ads courants
+# Blocking inline scripts of common ads
 s/<script[^>]*>[^<]*(?:adsbygoogle|googletag\.cmd|google_ad_|gpt\.defineSlot)[^<]*<\/script>//igs
 
-# Suppression des attributs data- qui chargent des ads
+# Removing data- attributes that load ads
 s/\s+data-ad-[^=]*=["\'][^"\']*["\']//igs
 
 ##
 ## FILTER: anti-fingerprint
-## Supprime les données de fingerprinting JavaScript
+## Removes JavaScript fingerprinting data
 ##
-FILTER: anti-fingerprint Suppression données de fingerprinting
+FILTER: anti-fingerprint Remove fingerprinting data
 
 # Canvas fingerprinting
 s/canvas\.toDataURL\([^)]*\)/""/igs
@@ -182,11 +182,11 @@ s/devicePixelRatio/1/igs
 
 ##
 ## FILTER: strip-tracking-params
-## Supprime les paramètres avancés de suivi (2026)
+## Removes advanced tracking parameters (2026)
 ##
-FILTER: strip-tracking-params Suppression paramètres tracking avancés 2026
+FILTER: strip-tracking-params Remove advanced tracking parameters 2026
 
-# Paramètres de suivi server-side (SST)
+# Server-side tracking (SST) parameters
 s/[?&]server_side_tracking=[^&\s"']*//ig
 s/[?&]sst_event=[^&\s"']*//ig
 s/[?&]first_party_event=[^&\s"']*//ig
@@ -259,11 +259,11 @@ s/[?&]web3_user=[^&\s"']*//ig
 
 ##
 ## FILTER: strip-utm-params
-## Supprime les paramètres de tracking dans les URLs et redirections
+## Removes tracking parameters in URLs and redirects
 ##
-FILTER: strip-utm-params Nettoyage paramètres UTM et tracking dans les URLs
+FILTER: strip-utm-params Clean UTM and tracking parameters from URLs
 
-# UTM Google Analytics
+# Google Analytics UTM
 s/[?&]utm_source=[^&\s"']*//ig
 s/[?&]utm_medium=[^&\s"']*//ig
 s/[?&]utm_campaign=[^&\s"']*//ig
@@ -300,7 +300,7 @@ s/[?&]ttclid=[^&\s"']*//ig
 # Outbrain
 s/[?&]obOrigUrl=[^&\s"']*//ig
 
-# Divers
+# Miscellaneous
 s/[?&]mc_eid=[^&\s"']*//ig
 s/[?&]mc_cid=[^&\s"']*//ig
 
@@ -312,37 +312,37 @@ s/[?&]amzn_assoc_ad_mode=[^&\s"']*//ig
 s/[?&]snap_pxl=[^&\s"']*//ig
 s/[?&]scm_data=[^&\s"']*//ig
 
-# Identifiants Unifiés (RampID, UnifiedID, etc)
+# Unified IDs (RampID, UnifiedID, etc)
 s/[?&]rampid=[^&\s"']*//ig
 s/[?&]unified_id=[^&\s"']*//ig
 s/[?&]userid=[^&\s"']*//ig
 s/[?&]adid=[^&\s"']*//ig
 
-# Paramètres de consentement et préférences
+# Consent and preference parameters
 s/[?&]consent_token=[^&\s"']*//ig
 s/[?&]consent_string=[^&\s"']*//ig
 s/[?&]iab_tcf=[^&\s"']*//ig
 s/[?&]privacy_signal=[^&\s"']*//ig
 
-# Paramètres comportementaux (scroll, engagement, etc)
+# Behavioral parameters (scroll, engagement, etc)
 s/[?&]scroll_depth=[^&\s"']*//ig
 s/[?&]engagement_time=[^&\s"']*//ig
 s/[?&]time_on_page=[^&\s"']*//ig
 s/[?&]mouse_movements=[^&\s"']*//ig
 s/[?&]keystroke_data=[^&\s"']*//ig
 
-# Paramètres de contextualisation IA/ML (2026)
+# AI/ML contextualization parameters (2026)
 s/[?&]ai_context=[^&\s"']*//ig
 s/[?&]content_vector=[^&\s"']*//ig
 s/[?&]semantic_hash=[^&\s"']*//ig
 s/[?&]ml_signal=[^&\s"']*//ig
 
-# Tracking d'apprentissage données (données d'entraînement)
+# Data training tracking (training data)
 s/[?&]training_data=[^&\s"']*//ig
 s/[?&]data_telemetry=[^&\s"']*//ig
 s/[?&]model_improvement=[^&\s"']*//ig
 
-# Paramètres de session et device fingerprinting avancé
+# Advanced session and device fingerprinting parameters
 s/[?&]session_id=[^&\s"']*//ig
 s/[?&]fp_hash=[^&\s"']*//ig
 s/[?&]device_fingerprint=[^&\s"']*//ig
@@ -355,43 +355,43 @@ s/[?&]wickedid=[^&\s"']*//ig
 s/[?&]vero_id=[^&\s"']*//ig
 s/[?&]ref=[^&\s"']*//ig
 
-# Nettoyage résiduel : ? ou & orphelin en fin d'URL
+# Residual cleanup: orphaned ? or & at the end of the URL
 s/\?&/\?/g
 s/[?&]+$//g
 
 ##
 ## FILTER: block-webrtc
-## Neutralise les APIs WebRTC (RTCPeerConnection et variantes) pour empêcher
-## la fuite de l'IP réelle via STUN/ICE, contournant le proxy/VPN.
+## Neutralizes WebRTC APIs (RTCPeerConnection and variants) to prevent
+## leaking the real IP via STUN/ICE, bypassing the proxy/VPN.
 ##
-## Mécanisme : injection d'un script en tête de page qui remplace les
-## constructeurs WebRTC natifs par des stubs silencieux AVANT tout autre
-## script de la page. Le stub implémente l'interface EventTarget pour
-## éviter les erreurs JS qui casseraient les pages.
+## Mechanism: injects a script at the top of the page that replaces the
+## native WebRTC constructors with silent stubs BEFORE any other page
+## script. The stub implements the EventTarget interface to avoid JS
+## errors that would break pages.
 ##
-## Couverture :
-##   - RTCPeerConnection (standard W3C)
+## Coverage:
+##   - RTCPeerConnection (W3C standard)
 ##   - webkitRTCPeerConnection (Chrome legacy)
 ##   - mozRTCPeerConnection (Firefox legacy)
-##   - RTCSessionDescription / RTCIceCandidate (constructeurs associés)
+##   - RTCSessionDescription / RTCIceCandidate (associated constructors)
 ##
-## Limitation connue : ne bloque pas les workers (SharedWorker / ServiceWorker)
-## ni le WebRTC natif hors-navigateur. Pour une protection totale, combiner
-## avec le blocage réseau STUN (ports UDP 3478, 5349) au niveau iptables.
+## Known limitation: does not block workers (SharedWorker / ServiceWorker)
+## nor non-browser native WebRTC. For full protection, combine with
+## network-level STUN blocking (UDP ports 3478, 5349) via iptables.
 ##
-FILTER: block-webrtc Neutralisation WebRTC pour prévenir les fuites IP
+FILTER: block-webrtc WebRTC neutralization to prevent IP leaks
 
 s|<head>|<head><script>(function(){var _stub=function(){var _ev={};return{createOffer:function(){return Promise.reject(new DOMException('WebRTC blocked','NotSupportedError'));},createAnswer:function(){return Promise.reject(new DOMException('WebRTC blocked','NotSupportedError'));},setLocalDescription:function(){return Promise.reject(new DOMException('WebRTC blocked','NotSupportedError'));},setRemoteDescription:function(){return Promise.reject(new DOMException('WebRTC blocked','NotSupportedError'));},addIceCandidate:function(){return Promise.reject(new DOMException('WebRTC blocked','NotSupportedError'));},close:function(){},getStats:function(){return Promise.resolve(new Map());},getSenders:function(){return[];},getReceivers:function(){return[];},addTrack:function(){},removeTrack:function(){},addEventListener:function(t,cb){(_ev[t]=_ev[t]||[]).push(cb);},removeEventListener:function(t,cb){_ev[t]=(_ev[t]||[]).filter(function(f){return f!==cb;});},dispatchEvent:function(){return true;},signalingState:'closed',iceConnectionState:'closed',iceGatheringState:'complete',connectionState:'closed',localDescription:null,remoteDescription:null,onicecandidate:null,ontrack:null,ondatachannel:null,onnegotiationneeded:null,oniceconnectionstatechange:null,onicegatheringstatechange:null,onsignalingstatechange:null,onconnectionstatechange:null};};var C=function(){return _stub();};C.prototype={};['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection'].forEach(function(k){try{Object.defineProperty(window,k,{value:C,writable:false,configurable:false});}catch(e){}});try{Object.defineProperty(window,'RTCSessionDescription',{value:function(i){return i||{};},writable:false,configurable:false});}catch(e){}try{Object.defineProperty(window,'RTCIceCandidate',{value:function(i){return i||{};},writable:false,configurable:false});}catch(e){}})();</script>|igs
 
 
 ##
 ## FILTER: strip-named-tracking-cookies
-## Supprime les cookies de tracking connus par leur nom dans les headers
-## Set-Cookie (réponse serveur) et Cookie (requête client)
-## Couvre : Google Analytics, Meta Pixel, Microsoft Clarity,
-##          Hotjar, Criteo, LinkedIn, TikTok, et divers
+## Removes known tracking cookies by name in the
+## Set-Cookie (server response) and Cookie (client request) headers
+## Covers: Google Analytics, Meta Pixel, Microsoft Clarity,
+##          Hotjar, Criteo, LinkedIn, TikTok, and misc
 ##
-FILTER: strip-named-tracking-cookies Suppression cookies de tracking par nom
+FILTER: strip-named-tracking-cookies Remove tracking cookies by name
 
 # --- Google Analytics & Ads ---
 # _ga, _ga_XXXXXX, _gid, _gat, _gat_UA-XXXXX, __utma..z, _gcl_au, _gcl_aw
@@ -462,7 +462,7 @@ s/(?:^|(?<=;)\s*)amplitude_id[^=]*=[^;,\n]*(?:;\s*)?//ig
 # --- Mixpanel ---
 s/(?:^|(?<=;)\s*)mp_[a-f0-9]+_mixpanel=[^;,\n]*(?:;\s*)?//ig
 
-# --- Divers trackers ---
+# --- Misc trackers ---
 # __cfduid (Cloudflare legacy), _pin_unauth, __hssc, __hssrc, __hstc (HubSpot)
 s/(?:^|(?<=;)\s*)__cfduid=[^;,\n]*(?:;\s*)?//ig
 s/(?:^|(?<=;)\s*)__hs(?:sc|src|tc)=[^;,\n]*(?:;\s*)?//ig
@@ -477,6 +477,6 @@ s/(?:^|(?<=;)\s*)__qca=[^;,\n]*(?:;\s*)?//ig
 s/(?:^|(?<=;)\s*)__atuvc=[^;,\n]*(?:;\s*)?//ig
 s/(?:^|(?<=;)\s*)__atuvs=[^;,\n]*(?:;\s*)?//ig
 
-# Nettoyage d'un éventuel header Set-Cookie/Cookie vide après suppression
+# Cleanup of a possibly empty Set-Cookie/Cookie header after removal
 s/^Set-Cookie:\s*;\s*$/Set-Cookie: /im
 s/^Cookie:\s*;\s*$/Cookie: /im

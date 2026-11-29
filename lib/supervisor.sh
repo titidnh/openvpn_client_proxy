@@ -1,17 +1,17 @@
 #!/bin/bash
 # Supervisor orchestration extracted from start.sh
 
-# Attente interruptible : le trap INT/TERM s'execute pendant le sleep
-# au lieu d'attendre la fin de la commande (H9).
+# Interruptible wait: the INT/TERM trap runs during the sleep
+# instead of waiting for the command to finish (H9).
 sleep_wait() {
     sleep "$1" &
     wait $! 2>/dev/null || true
 }
 
-# B3 : arret propre de la pile. Les "continue" du superviseur doivent
-# nettoyer les services deja lances, sinon un echec transitoire laisse des
-# processus orphelins (privoxy ne peut plus se binder a l'iteration
-# suivante -> blocage permanent jusqu'au redemarrage du conteneur).
+# B3: clean stack shutdown. The supervisor's "continue" statements must
+# clean up the services already started, otherwise a transient failure leaves
+# orphan processes (privoxy can no longer bind on the next
+# iteration -> permanent blockage until the container restarts).
 stop_stack() {
     local s
     for s in vpn nginx privoxy unbound dnsmasq; do
@@ -23,9 +23,9 @@ stop_stack() {
     return 0
 }
 
-# Drapeaux d'etat pour les taches de fond : ne pas dependre du compteur
-# d'essais, sinon un echec DNS a l'iteration 1 empeche metrics/refresh de
-# demarrer pour toute la vie du conteneur (C7).
+# State flags for background tasks: do not depend on the attempt
+# counter, otherwise a DNS failure at iteration 1 prevents metrics/refresh
+# from starting for the whole life of the container (C7).
 _BG_METRICS_STARTED=0
 _BG_DOT_REFRESH_STARTED=0
 _BG_BLOCKLIST_REFRESH_STARTED=0
@@ -39,34 +39,34 @@ supervise_all() {
     local FW_FAIL_MAX=5
     local FW_FAIL_COUNT=0
 
-    # S10 : une configuration invalide n'est plus ignoree - les valeurs
-    # finissent dans des expressions arithmetiques et des regles iptables.
+    # S10: an invalid configuration is no longer ignored - the values
+    # end up in arithmetic expressions and iptables rules.
     if ! validate_environment; then
         log_json ERROR "supervisor" \
             "invalid configuration - refusing to start (see errors above)"
         return 1
     fi
 
-    # S2 : jamais de proxy ouvert sans authentification.
+    # S2: never an open proxy without authentication.
     if ! check_proxy_exposure; then
         return 1
     fi
 
-    # Kill switch des la premiere seconde (H5) : sans cela le conteneur
-    # tourne en ACCEPT par defaut pendant les phases blocklist/dnsmasq/unbound.
-    # §4-6 : sans kill switch, le conteneur fuirait - arret explicite plutot
-    # qu'un demarrage en ACCEPT par defaut silencieux.
+    # Kill switch from the first second (H5): without it the container
+    # runs in default ACCEPT during the blocklist/dnsmasq/unbound phases.
+    # sec. 4-6: without a kill switch, the container would leak - explicit stop
+    # rather than a silent default-ACCEPT startup.
     if ! firewall_early_lockdown; then
         log_json ERROR "supervisor" \
             "early lockdown failed - aborting (no kill switch possible)"
         return 1
     fi
 
-    # Memorise la route par defaut physique avant tout VPN : permet de la
-    # restaurer si elle disparait (cleanup_routes_on_restart, analyse v10 par. 2).
+    # Memorize the physical default route before any VPN: allows restoring it
+    # if it disappears (cleanup_routes_on_restart, v10 analysis para. 2).
     snapshot_default_route
 
-    # Memorise l'IP publique reelle (reference anti-fuite pour check_vpn_ip)
+    # Memorize the real public IP (anti-leak reference for check_vpn_ip)
     capture_real_ip
 
     cp "$RESOLV_CONF" /tmp/resolv.conf.bak 2>/dev/null || true
@@ -77,29 +77,29 @@ supervise_all() {
     while true; do
         attempt=$((attempt + 1))
 
-        # Counter Prometheus monotone : ne redescend jamais (M1).
-        # L'iteration initiale (attempt=1) n'est PAS un redemarrage.
+        # Monotonic Prometheus counter: never goes down (M1).
+        # The initial iteration (attempt=1) is NOT a restart.
         if [ "$attempt" -gt 1 ]; then
             METRIC_RESTART_COUNT=$((METRIC_RESTART_COUNT + 1))
             METRIC_LAST_RESTART_TS=$(date +%s)
-            # S1 : le kill switch final n'autorise le DNS que via le tunnel,
-            # or ce cycle relance dnsmasq/unbound AVANT le VPN. Le proxy est
-            # arrete a ce stade : re-ouvrir le DNS de bootstrap est sans fuite.
+            # S1: the final kill switch only allows DNS via the tunnel,
+            # but this cycle restarts dnsmasq/unbound BEFORE the VPN. The proxy is
+            # stopped at this point: re-opening the bootstrap DNS is leak-free.
             firewall_open_bootstrap_dns
         fi
 
-        # Phase 0 : Blocklist DNS
+        # Phase 0: DNS blocklist
         if [ "${ENABLE_DNS_BLOCKLIST:-false}" = "true" ]; then
             if download_blocklists; then
                 compile_blocklists || true
             fi
         fi
 
-        # Analyse v10 par. 3 : a partir de l iteration 2, si le cache d IPs
-        # DoT existe (validees au bootstrap), TOUTE la phase de resolution
-        # classique est inutile et bloquante sous le kill switch (le port 53
-        # externe est ferme). On charge DOT_RESOLVED_IPS depuis le cache et
-        # on va droit a unbound (~10 s au lieu de plusieurs minutes).
+        # v10 analysis para. 3: from iteration 2 on, if the DoT IP cache
+        # exists (validated at bootstrap), the WHOLE classic resolution
+        # phase is useless and blocking under the kill switch (external port 53
+        # is closed). We load DOT_RESOLVED_IPS from the cache and
+        # go straight to unbound (~10 s instead of several minutes).
         if [ "${ENABLE_DOT:-false}" = "true" ] && [ -s "$DOT_IP_MAP_FILE" ]; then
             log_json INFO "supervisor" \
                 "cached DoT IPs found - skipping classic DNS bootstrap phases"
@@ -113,7 +113,7 @@ supervise_all() {
             done
         fi
 
-        # Phase 1 : DNS classique (uniquement si pas de cache DoT exploitable)
+        # Phase 1: classic DNS (only if no usable DoT cache)
         if [ "${ENABLE_DOT:-false}" != "true" ] || [ ! -s "$DOT_IP_MAP_FILE" ]; then
             start_dnsmasq_classic
 
@@ -123,13 +123,13 @@ supervise_all() {
                 sleep_wait 2
             fi
 
-            # Phase 1.5 : Pre-load DoT IPs
+            # Phase 1.5: Pre-load DoT IPs
             if [ "${ENABLE_DOT:-false}" = "true" ]; then
                 preload_dot_ips
             fi
         fi
 
-        # Phase 2 : Unbound / DoT
+        # Phase 2: Unbound / DoT
         start_unbound
 
         if [ "${ENABLE_DOT:-false}" = "true" ] && [ -s "$DOT_FORWARD_ADDRS_FILE" ]; then
@@ -137,7 +137,7 @@ supervise_all() {
             sleep_wait 3
         fi
 
-        # Verification DNS readiness
+        # DNS readiness check
         if [ "${ENABLE_DOT:-false}" = "true" ]; then
             log_json INFO "supervisor" "waiting for DNS services to be ready..."
 
@@ -194,16 +194,16 @@ supervise_all() {
         fi
 
         # Firewall and services
-        # H4 : plus de set -e - chaque retour critique est verifie.
-        # Si le kill switch ne peut pas etre pose, on NE demarre PAS les
-        # services (fail-closed) : un proxy sans kill switch fuirait.
+        # H4: no more set -e - every critical return value is checked.
+        # If the kill switch cannot be set, we do NOT start the
+        # services (fail-closed): a proxy without a kill switch would leak.
         if ! setup_iptables; then
-            # 3.2 : VPN_REMOTE_IPS est calculee une seule fois au bootstrap.
-            # Si le DNS etait indisponible au boot, reessayer dans la boucle
-            # ne re-resoudra rien (liste vide figee) -> boucle infinie. Apres
-            # FW_FAIL_MAX echecs consecutifs, on sort : la politique de
-            # redemarrage Docker relancera un bootstrap complet (qui
-            # re-resoudra les remotes).
+            # 3.2: VPN_REMOTE_IPS is computed only once at bootstrap.
+            # If the DNS was unavailable at boot, retrying in the loop
+            # will not re-resolve anything (frozen empty list) -> infinite loop. After
+            # FW_FAIL_MAX consecutive failures, we exit: the Docker
+            # restart policy will relaunch a full bootstrap (which
+            # will re-resolve the remotes).
             FW_FAIL_COUNT=$((FW_FAIL_COUNT + 1))
             log_json ERROR "supervisor" \
                 "setup_iptables failed - refusing to start services (fail-closed)" \
@@ -218,7 +218,7 @@ supervise_all() {
             sleep_wait 30
             continue
         fi
-        # S5 : l'echec IPv6 est aussi bloquant (fail-closed).
+        # S5: the IPv6 failure is also blocking (fail-closed).
         if ! setup_ip6tables; then
             FW_FAIL_COUNT=$((FW_FAIL_COUNT + 1))
             log_json ERROR "supervisor" \
@@ -232,6 +232,11 @@ supervise_all() {
             continue
         fi
         FW_FAIL_COUNT=0
+        if ! killswitch_selftest; then
+            log_json ERROR "supervisor" "kill switch self-test failed - refusing to start services (fail-closed)"
+            stop_stack
+            return 1
+        fi
         setup_proxy_routing
 
         if ! start_privoxy; then
@@ -280,11 +285,11 @@ supervise_all() {
             log_json INFO "supervisor" "waiting for tunnel to be fully operational..."
 
             local full_ready=0
-            # v12 : en mode DoT, unbound doit retablir ses connexions TLS
-            # (853) via le tunnel avant que curl ne resolve api.ipify.org -
-            # la fenetre de 15 s etait trop courte (Tailscale etait
-            # definitivement saute alors que le tunnel devenait sain ~40 s
-            # plus tard, cf keepalive "tunnel health confirmed").
+            # v12: in DoT mode, unbound must re-establish its TLS
+            # connections (853) via the tunnel before curl resolves api.ipify.org -
+            # the 15 s window was too short (Tailscale was
+            # definitively skipped while the tunnel became healthy ~40 s
+            # later, see keepalive "tunnel health confirmed").
             local full_tries=3
             [ "${ENABLE_DOT:-false}" = "true" ] && full_tries=9
             for i in $(seq 1 "$full_tries"); do
@@ -331,10 +336,10 @@ supervise_all() {
         log_json INFO "supervisor" "entering keepalive loop - sentinel vpn_healthy will be maintained" "interval=10s"
 
         local keepalive_cycles=0
-        # v12 : Tailscale differe - lance des que le tunnel est reellement
-        # sain si la fenetre de demarrage l a saute (DoT : unbound doit
-        # retablir ses connexions 853 via le tunnel). start_tailscale est
-        # idempotent (garde sur SERVICE_PIDS/tailscaled).
+        # v12: deferred Tailscale - launched as soon as the tunnel is really
+        # healthy if the startup window missed it (DoT: unbound must
+        # re-establish its 853 connections via the tunnel). start_tailscale is
+        # idempotent (guard on SERVICE_PIDS/tailscaled).
         local tailscale_pending=0
         if [ "${ENABLE_TAILSCALE:-false}" = "true" ] && \
            [ "${SERVICE_PIDS[tailscaled]:-0}" -eq 0 ]; then
@@ -355,17 +360,17 @@ supervise_all() {
             current_time=$(date +%s)
             elapsed_minutes=$(( (current_time - start_time) / 60 ))
 
-            # Dette "IP figees" (v10) : re-resolution periodique des remotes
-            # VPN. refresh_vpn_remote_ips met deja le pare-feu et la carte
-            # VPN_REMOTE_MAP a jour sans couper le tunnel en cours (regles
-            # posees AVANT retrait, connexion etablie preservee par conntrack
-            # ESTABLISHED,RELATED). Un tunnel SAIN n est DONC PAS redemarre
-            # ici : les nouvelles IP sont epinglees par openvpn.sh au prochain
-            # (re)demarrage du VPN - spontane (deconnexion fournisseur) ou
-            # pilote par l echec detecte par les sondes ci-dessous
-            # (check_vpn_routing / healthcheck), la relance utilisant alors
-            # la carte fraiche. Redemarrer au moindre changement d IP cassait
-            # un tunnel stable pour rien (rotation DNS horaire du fournisseur).
+            # "Frozen IPs" debt (v10): periodic re-resolution of the VPN
+            # remotes. refresh_vpn_remote_ips already updates the firewall and the
+            # VPN_REMOTE_MAP without cutting the current tunnel (rules
+            # added BEFORE removal, established connection preserved by conntrack
+            # ESTABLISHED,RELATED). A HEALTHY tunnel is THEREFORE NOT restarted
+            # here: the new IPs are pinned by openvpn.sh at the next
+            # (re)start of the VPN - spontaneous (provider disconnect) or
+            # driven by the failure detected by the probes below
+            # (check_vpn_routing / healthcheck), the relaunch then using
+            # the fresh map. Restarting on any IP change broke
+            # a stable tunnel for nothing (hourly DNS rotation of the provider).
             local refresh_interval="${VPN_REMOTE_REFRESH_INTERVAL:-3600}"
             if [ "$refresh_interval" != "0" ] && \
                [ "$((refresh_interval / 10))" -gt 0 ] && \
@@ -378,12 +383,12 @@ supervise_all() {
 
             if ! check_vpn_routing; then
 
-# DNS_FROM_VPN : une fois le tunnel réellement actif, basculer
-# dnsmasq sur les DNS poussés par le fournisseur (dhcp-option
-# OpenVPN capturés par vpn-dns-up.sh, ou ligne DNS du wg0.conf
-# capturée par start_wireguard). apply_vpn_pushed_dns est
-# idempotent : sans changement de fichier ni d'upstreams, il ne
-# redémarre rien.
+# DNS_FROM_VPN: once the tunnel is really up, switch
+# dnsmasq to the DNS pushed by the provider (dhcp-option
+# OpenVPN captured by vpn-dns-up.sh, or DNS line of wg0.conf
+# captured by start_wireguard). apply_vpn_pushed_dns is
+# idempotent: without a file or upstream change, it
+# restarts nothing.
             if [ "${DNS_FROM_VPN:-false}" = "true" ] && \
                vpn_tunnel_ready && \
                [ -s "${VPN_PUSHED_DNS_FILE:-/run/vpn-pushed-dns}" ]; then
@@ -495,9 +500,9 @@ supervise_all() {
             fi
 
             if [ "$fail" -eq 0 ]; then
-                # C8 : le refresh blocklist (sous-shell) peut relancer dnsmasq
-                # sans mettre a jour SERVICE_PIDS. Relire le PID reel avant
-                # le test, sinon faux "process died" -> redemarrage complet.
+                # C8: the blocklist refresh (subshell) can relaunch dnsmasq
+                # without updating SERVICE_PIDS. Re-read the real PID before
+                # the test, otherwise false "process died" -> full restart.
                 local dnsmasq_pid
                 dnsmasq_pid=$(pidof dnsmasq 2>/dev/null | awk '{print $1}')
                 if [ -n "$dnsmasq_pid" ]; then
@@ -532,8 +537,8 @@ supervise_all() {
                 if [ "$stable_cycles" -ge 6 ] && [ "$attempt" -gt 1 ]; then
                     attempt=1
                     stable_cycles=0
-                    # METRIC_RESTART_COUNT n'est PAS reinitialise : un counter
-                    # Prometheus ne doit jamais decroitre (M1).
+                    # METRIC_RESTART_COUNT is NOT reset: a Prometheus counter
+                    # must never decrease (M1).
                     log_json INFO "supervisor" "services stable - backoff counter reset"
                 fi
                 continue
@@ -595,8 +600,8 @@ supervise_all() {
         log_json INFO "supervisor" "stabilization wait ${sleep_s}s" "attempt=${attempt}"
         sleep_wait "$sleep_s"
 
-        # Plafonne la monte du delai de grace : avant, il augmentait de 5 a
-        # chaque echec sans limite (M12).
+        # Caps the grace delay increase: before, it grew by 5 at
+        # every failure without limit (M12).
         SKIP_HEALTHCHECK_FIRST_MINUTES=$(( ${SKIP_HEALTHCHECK_FIRST_MINUTES:-0} + 5 ))
         if [ "$SKIP_HEALTHCHECK_FIRST_MINUTES" -gt 15 ]; then
             SKIP_HEALTHCHECK_FIRST_MINUTES=15

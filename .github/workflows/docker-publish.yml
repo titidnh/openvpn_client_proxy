@@ -48,8 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Historique complet : la version CHANGELOG est comparee au
-          # dernier tag ANTERIEUR au push (git tag --merged HEAD~1).
+          # Full history: the CHANGELOG version is compared to the
+          # latest tag BEFORE the push (git tag --merged HEAD~1).
           fetch-depth: 0
 
       - name: Set up QEMU
@@ -64,33 +64,33 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Version depuis le CHANGELOG (source de verite, Keep a Changelog).
-      # Sur le push qui introduit une nouvelle version publiee, les tags
-      # d'image versionnes sont emis dans le meta ci-dessous : un tag git
-      # cree par le GITHUB_TOKEN de release.yml ne re-declenche pas les
-      # workflows GitHub (regle anti-recursion), le type=semver ne suffit
-      # donc que pour les tags pousses manuellement.
+      # Version from the CHANGELOG (source of truth, Keep a Changelog).
+      # On the push that introduces a new published version, the versioned
+      # image tags are emitted in the meta below: a git tag created by the
+      # GITHUB_TOKEN of release.yml does not re-trigger GitHub workflows
+      # (anti-recursion rule), so type=semver only covers manually pushed
+      # tags.
       - name: Extract version from CHANGELOG
         id: ver
         run: |
           VERSION="$(grep -oP '^## \[\K[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | head -1)"
           if [ -z "$VERSION" ]; then
-            echo "Aucune section ## [X.Y.Z] dans CHANGELOG.md" >&2
+            echo "No ## [X.Y.Z] section in CHANGELOG.md" >&2
             exit 1
           fi
           MAJOR_MINOR="$(echo "$VERSION" | cut -d. -f1-2)"
           MAJOR="$(echo "$VERSION" | cut -d. -f1)"
-          # Dernier tag ANTERIEUR au push : les tags crees apres (par
-          # release.yml, qui pointent sur HEAD) sont exclus par --merged
-          # HEAD~1 - pas de course critique avec le workflow de release.
+          # Latest tag BEFORE the push: tags created afterwards (by
+          # release.yml, which point at HEAD) are excluded by --merged
+          # HEAD~1 - no race condition with the release workflow.
           LATEST_TAGGED="$(git tag -l 'v*' --merged HEAD~1 2>/dev/null | sort -V | tail -1)"
           LATEST_VER="${LATEST_TAGGED#v}"
           IS_RELEASE="false"
           if [ "${GITHUB_REF}" = "refs/heads/main" ] && [ "$LATEST_VER" != "$VERSION" ]; then
             IS_RELEASE="true"
-            echo "Release build : v$VERSION est une nouvelle version -> tags d'image versionnes"
+            echo "Release build: v$VERSION is a new version -> versioned image tags"
           else
-            echo "Build normal (changelog=$VERSION, dernier tag=v${LATEST_VER:-aucun}) -> seul 'latest' bouge"
+            echo "Regular build (changelog=$VERSION, latest tag=v${LATEST_VER:-none}) -> only 'latest' moves"
           fi
           {
             echo "version=$VERSION"
@@ -111,9 +111,9 @@ jobs:
             type=semver,pattern={{major}}
             # Push on main → image tag: latest
             type=raw,value=latest,enable={{is_default_branch}}
-            # Release build (push sur main qui introduit une nouvelle
-            # version dans le CHANGELOG, avant creation du tag) -> memes
-            # tags d'image versionnes qu'un push de tag manuel.
+            # Release build (push on main that introduces a new
+            # version in the CHANGELOG, before the tag is created) -> same
+            # versioned image tags as a manual tag push.
             type=raw,value=${{ steps.ver.outputs.version }},enable=${{ steps.ver.outputs.is_release == 'true' }}
             type=raw,value=${{ steps.ver.outputs.major_minor }},enable=${{ steps.ver.outputs.is_release == 'true' }}
             type=raw,value=${{ steps.ver.outputs.major }},enable=${{ steps.ver.outputs.is_release == 'true' }}
@@ -129,9 +129,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Review sécurité 2026-10 : scan de vulnérabilités de l image publiée.
-      # Informationnel pour l instant (exit-code 0) : passer en bloquant
-      # (exit-code 1) une fois la baseline établie (voir docs/SECURITY_REVIEW.md §4.3).
+      # Security review 2026-10: vulnerability scan of the published image.
+      # Informational for now (exit-code 0): switch to blocking
+      # (exit-code 1) once the baseline is established (see docs/SECURITY_REVIEW.md section 4.3).
       - name: Trivy vulnerability scan
         continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0

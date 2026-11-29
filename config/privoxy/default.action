@@ -1,10 +1,10 @@
 ###############################################################################
-# default.action — Règles de blocage publicités & tracking
-# Appliquées globalement, surchargées par user.action si besoin
+# default.action — Ad & tracking blocking rules
+# Applied globally, overridden by user.action if needed
 ###############################################################################
 
 ##
-## 1. Activation des filtres sur tout le trafic
+## 1. Enabling filters on all traffic
 ##
 { \
   +filter{remove-proxy-headers} \
@@ -17,8 +17,8 @@
 /
 
 ##
-## 2. Blocage des domaines publicitaires et de tracking connus
-##    Format : { +block{raison} } .domaine.com
+## 2. Blocking known ad and tracking domains
+##    Format: { +block{reason} } .domain.com
 ##
 
 ## === Google Ads & Tracking ===
@@ -743,7 +743,7 @@ self.events.data.microsoft.com
 .tagcommander.com
 .commanders1.com
 
-## === Télémétrie OS / apps ===
+## === OS / app telemetry ===
 { +block{Telemetry} }
 .telemetry.microsoft.com
 vortex.data.microsoft.com
@@ -761,7 +761,7 @@ app-measurement.com
 .singular.net
 .tenjin.io
 
-## === Régies pub belges / européennes (pertinent pour ton réseau BE) ===
+## === Belgian / European ad networks (relevant for your BE network) ===
 { +block{BE/EU Ad Networks} }
 .rossel.be
 .regie.be
@@ -775,20 +775,20 @@ app-measurement.com
 .webgains.com
 
 ##
-## 3. Exceptions — domaines à ne PAS filtrer
-##    (décommenter ou ajouter selon tes besoins)
+## 3. Exceptions — domains to NOT filter
+##    (uncomment or add as needed)
 ##
 # { -block -filter }
-# .lelibre.local
+# .example.local
 
 ##
-## 4. Cookies tiers — suppression sur tous les domaines tiers
-##    +crunch-incoming-cookies : supprime Set-Cookie reçus du serveur
-##    +crunch-outgoing-cookies : supprime Cookie envoyés par le client
+## 4. Third-party cookies — removal on all third-party domains
+##    +crunch-incoming-cookies: removes Set-Cookie received from the server
+##    +crunch-outgoing-cookies: removes Cookie sent by the client
 ##
 
-# Suppression complète cookies sur tous les domaines de tracking/pub déjà bloqués
-# (cohérent : si le domaine est bloqué, ses cookies ne passent pas non plus)
+# Full cookie removal on all tracking/ad domains already blocked
+# (consistent: if the domain is blocked, its cookies don't go through either)
 
 ## Google Ads & Tracking
 { +crunch-incoming-cookies +crunch-outgoing-cookies }
@@ -846,7 +846,7 @@ self.events.data.microsoft.com
 .clicktale.net
 .sessioncam.com
 
-## Régies pub
+## Ad networks
 { +crunch-incoming-cookies +crunch-outgoing-cookies }
 .criteo.com
 .criteo.net
@@ -863,9 +863,9 @@ self.events.data.microsoft.com
 .outbrain.com
 
 ##
-## 5. Suppression des cookies de tracking par nom (sur TOUS les domaines)
-##    Utilise le filtre session-cookies-only pour les cookies à durée de vie longue
-##    et crunch-if-https-or-domain pour les cookies cross-site suspects
+## 5. Removing tracking cookies by name (on ALL domains)
+##    Uses the session-cookies-only filter for long-lived cookies
+##    and crunch-if-https-or-domain for suspicious cross-site cookies
 ##
 
 { +filter{strip-named-tracking-cookies} }

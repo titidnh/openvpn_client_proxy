@@ -1,73 +1,73 @@
-# Revue de sécurité — openvpn_client_proxy
+# Security review — openvpn_client_proxy
 
-- **Date :** 18 octobre 2026
-- **Réviseur :** Vibe (revue indépendante, dépôt complet)
-- **Commit audité :** 873800f
-- **PR de durcissement :** security/hardening-2026-10
+- **Date:** October 18, 2026
+- **Reviewer:** Vibe (independent review, full repository)
+- **Audited commit:** 873800f
+- **Hardening PR:** security/hardening-2026-10
 
-## 1. Périmètre
+## 1. Scope
 
-Revue complète du dépôt : scripts Bash (start.sh, openvpn.sh, vpn-selector.sh,
+Full review of the repository: Bash scripts (start.sh, openvpn.sh, vpn-selector.sh,
 healthcheck.sh, lib/*.sh), Dockerfile, docker-compose.yml, CI
-(.github/workflows/docker-publish.yml), configurations Privoxy (privoxy.config,
+(.github/workflows/docker-publish.yml), Privoxy configurations (privoxy.config,
 default/user action/filter), Makefile, scripts/pre-commit.sh.
 
-## 2. Synthèse
+## 2. Summary
 
-Le code est déjà largement durci : kill switch fail-closed (aucun service ne
-démarre si les règles iptables ne se posent pas), early lockdown dès la
-première seconde, garde-fous S2 (refus de proxy ouvert non authentifié),
-S10 (validation des entiers avant toute évaluation arithmétique), M6 (authkey
-Tailscale via fichier 0600, jamais sur la ligne de commande), binaires
-Tailscale épinglés par SHA256, CI à permissions minimales avec
-"needs: checks". Aucune vulnérabilité critique identifiée : pas d'eval, pas
-d'injection shell détectée, secrets absents des arguments de processus.
+The code is already largely hardened: fail-closed kill switch (no service
+starts if the iptables rules cannot be applied), early lockdown from the
+first second, guardrails S2 (refusal of an unauthenticated open proxy),
+S10 (integer validation before any arithmetic evaluation), M6 (Tailscale
+authkey via a 0600 file, never on the command line), Tailscale binaries
+pinned by SHA256, CI with minimal permissions and
+"needs: checks". No critical vulnerability identified: no eval, no
+shell injection detected, secrets absent from process arguments.
 
-Les constats ci-dessous ont été corrigés dans la PR security/hardening-2026-10.
+The findings below were fixed in PR security/hardening-2026-10.
 
-## 3. Constats corrigés (PR security/hardening-2026-10)
+## 3. Fixed findings (PR security/hardening-2026-10)
 
-| # | Constat | Gravité | Correctif |
-|---|---------|---------|-----------|
-| H1 | .env versionné dans Git — risque qu'un TAILSCALE_AUTHKEY ou PROXY_PASS y soit un jour committé ; aucun .gitignore | Moyenne | .env supprimé du dépôt, remplacé par .env.example, .gitignore ajouté (vpn/, clés, .env) |
-| H2 | Conteneur lancé avec les capabilities Linux par défaut et sans no-new-privileges | Moyenne | cap_drop ALL + allow-list minimale (NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, KILL), security_opt no-new-privileges:true, limite pids 256 (deploy.resources.limits.pids) |
-| H3 | openvpn tourne en root pendant toute sa vie alors qu il traite des options poussées par le serveur VPN | Moyenne | --user vpn --group vpn --persist-tun --persist-key (OPENVPN_DROP_PRIVILEGES=true par défaut) |
-| H4 | Code mort : vpn-startup.sh (legacy, parsing WireGuard faible, openvpn en daemon), lib/proxy.sh et lib/vpn.sh (skeletons TODO jamais sourcés) | Faible | Supprimés du dépôt et de l'image (Dockerfile) |
-| H5 | La CI référence SECURITY_REVIEW.md qui n existait pas dans le dépôt | Faible | Ce document |
+| # | Finding | Severity | Fix |
+|---|---------|----------|-----|
+| H1 | .env committed to Git — risk that a TAILSCALE_AUTHKEY or PROXY_PASS might one day be committed there; no .gitignore | Medium | .env removed from the repository, replaced by .env.example, .gitignore added (vpn/, keys, .env) |
+| H2 | Container started with the default Linux capabilities and without no-new-privileges | Medium | cap_drop ALL + minimal allow-list (NET_ADMIN, NET_RAW, NET_BIND_SERVICE, SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, KILL), security_opt no-new-privileges:true, pids limit 256 (deploy.resources.limits.pids) |
+| H3 | openvpn runs as root for its entire life while it processes options pushed by the VPN server | Medium | --user vpn --group vpn --persist-tun --persist-key (OPENVPN_DROP_PRIVILEGES=true by default) |
+| H4 | Dead code: vpn-startup.sh (legacy, weak WireGuard parsing, openvpn in daemon mode), lib/proxy.sh and lib/vpn.sh (TODO skeletons never sourced) | Low | Removed from the repository and from the image (Dockerfile) |
+| H5 | The CI references SECURITY_REVIEW.md which did not exist in the repository | Low | This document |
 
-## 4. Recommandations restantes (backlog)
+## 4. Remaining recommendations (backlog)
 
-1. **Bats legacy (Q1)** : la suite legacy (tests/common.bats, dns_blocklist,
-   dns_runtime, dot, firewall) est en continue-on-error car des tests sont
-   cassés. La réparer et la rendre bloquante.
-   **Corrigé (octobre 2026)** : la suite est réparée (40 échecs → 0) et
-   passée en bloquante dans la CI.
-2. **wg0.conf** : le montage /vpn est en lecture seule, mais ses permissions
-   dépendent de l hôte. Documenter "chmod 600 ./vpn/wg0.conf" — la clé privée
-   y figure en clair.
-3. **Trivy** : le scan ajouté à la CI est informationnel (exit-code 0) ;
-   le passer en bloquant (exit-code 1, seuil HIGH/CRITICAL) une fois la
-   baseline établie.
-4. **read_only: true** : non applicable aujourd hui (sed -i sur /etc, écriture
-   dans /tmp, /run, /var/tmp). Envisager un partitionnement volumes + tmpfs
-   pour un futur read_only.
-5. **Smoke-test avant merge** : le durcissement compose (H2) doit être testé
-   sur un déploiement réel (make up + healthcheck) avant merge — certaines
-   combinaisons runtime/réseau peuvent réagir aux capabilities retirées.
+1. **Legacy Bats (Q1)**: the legacy suite (tests/common.bats, dns_blocklist,
+   dns_runtime, dot, firewall) is continue-on-error because some tests are
+   broken. Fix it and make it blocking.
+   **Fixed (October 2026)**: the suite is fixed (40 failures → 0) and
+   made blocking in the CI.
+2. **wg0.conf**: the /vpn mount is read-only, but its permissions
+   depend on the host. Document "chmod 600 ./vpn/wg0.conf" — the private
+   key is in clear text there.
+3. **Trivy**: the scan added to the CI is informational (exit-code 0);
+   make it blocking (exit-code 1, HIGH/CRITICAL threshold) once the
+   baseline is established.
+4. **read_only: true**: not applicable today (sed -i on /etc, writes
+   to /tmp, /run, /var/tmp). Consider a volumes + tmpfs split
+   for a future read_only.
+5. **Smoke test before merge**: the compose hardening (H2) must be tested
+   on a real deployment (make up + healthcheck) before merge — some
+   runtime/network combinations may react to the removed capabilities.
 
-## 5. Points positifs notables (à préserver)
+## 5. Notable positive points (to preserve)
 
-- Kill switch fail-closed : refus de démarrer les services si setup_iptables
-  ou setup_ip6tables échoue ; early lockdown dès le boot.
-- S2 : ALLOW_EXTERNAL_PROXY_ACCESS=true exige une authentification, dérogation
-  explicite requise pour un proxy ouvert.
-- S10 : validation stricte des entiers avant évaluation arithmétique et
-  règles iptables (anti-injection).
-- M6/M8 : authkey Tailscale lue depuis un fichier 0600 et --socket explicite.
-- Ancre DNSSEC 38696 (KSK-2024) + état RFC 5011 persistant via volume.
-- Binaires Tailscale téléchargés avec vérification SHA256 (anti supply-chain).
-- CI : GITHUB_TOKEN en lecture seule, publication dépendante des checks,
-  ShellCheck + tests de régression sécurité bloquants.
-- Privoxy tourne en utilisateur non privilégié ; tinyproxy est désormais
-  explicitement forcé en `User/Group tinyproxy` (SEC-3) ; authkey et mots de
-  passe jamais exposés en arguments.
+- Fail-closed kill switch: refuses to start the services if setup_iptables
+  or setup_ip6tables fails; early lockdown from boot.
+- S2: ALLOW_EXTERNAL_PROXY_ACCESS=true requires authentication; an explicit
+  override is required for an open proxy.
+- S10: strict integer validation before arithmetic evaluation and
+  iptables rules (anti-injection).
+- M6/M8: Tailscale authkey read from a 0600 file and explicit --socket.
+- DNSSEC anchor 38696 (KSK-2024) + persistent RFC 5011 state via volume.
+- Tailscale binaries downloaded with SHA256 verification (anti supply-chain).
+- CI: GITHUB_TOKEN read-only, publishing dependent on checks,
+  ShellCheck + security regression tests blocking.
+- Privoxy runs as an unprivileged user; tinyproxy is now
+  explicitly forced to `User/Group tinyproxy` (SEC-3); authkey and passwords
+  never exposed in arguments.

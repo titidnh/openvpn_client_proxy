@@ -1,37 +1,37 @@
 #!/bin/bash
 
 # ===========================================================================
-# vpn-dns-up.sh - Hook OpenVPN (--up / --route-up) pour DNS_FROM_VPN
+# vpn-dns-up.sh - OpenVPN hook (--up / --route-up) for DNS_FROM_VPN
 #
-# Extrait les serveurs DNS poussés par le serveur VPN (variables
-# foreign_option_<n> : "dhcp-option DNS <ip>") et les écrit dans
-# $VPN_PUSHED_DNS_FILE, une IP par ligne, pour que le superviseur bascule
-# dnsmasq dessus (apply_vpn_pushed_dns, lib/dns_runtime.sh).
+# Extracts the DNS servers pushed by the VPN server (foreign_option_<n>
+# variables: "dhcp-option DNS <ip>") and writes them to $VPN_PUSHED_DNS_FILE,
+# one IP per line, so that the supervisor switches dnsmasq over to them
+# (apply_vpn_pushed_dns, lib/dns_runtime.sh).
 #
-# Deux contextes d'exécution :
-#   - --up       : en root, AVANT le drop de privilèges (--user vpn)
-#   - --route-up : en utilisateur vpn, APRÈS le drop. Les reconnexions
-#                  SIGUSR1 avec --persist-tun rejouent --route-up mais PAS
-#                  --up : start_openvpn_local (scripts/start.sh) pré-créé
-#                  donc le fichier cible appartenant à vpn:vpn (mode 664),
-#                  inscriptible dans les deux contextes.
+# Two execution contexts:
+#   - --up       : as root, BEFORE the privilege drop (--user vpn)
+#   - --route-up : as user vpn, AFTER the drop. SIGUSR1 reconnects with
+#                  --persist-tun replay --route-up but NOT --up:
+#                  start_openvpn_local (scripts/start.sh) therefore pre-creates
+#                  the target file owned by vpn:vpn (mode 664), writable in
+#                  both contexts.
 #
-# Un serveur qui ne pousse aucun dhcp-option DNS ne modifie pas le fichier
-# (le superviseur garde DNS_SERVER_1/2 en upstream de repli).
+# A server that pushes no dhcp-option DNS does not modify the file
+# (the supervisor keeps DNS_SERVER_1/2 as fallback upstreams).
 #
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT
+# Author: Vibe Code (2026 improvement)
+# License: MIT
 # ===========================================================================
 
-# Pas de set -e : une option poussée mal formée ne doit pas faire échouer le
-# hook (OpenVPN traiterait un code de retour non nul comme une erreur fatale).
+# No set -e: a malformed pushed option must not fail the hook (OpenVPN would
+# treat a non-zero return code as a fatal error).
 set -uo pipefail
 
 file="${VPN_PUSHED_DNS_FILE:-/run/vpn-pushed-dns}"
 
-# Sélection des "dhcp-option DNS <ip>". Les "dhcp-option DOMAIN ..." sont
-# ignorées. foreign_option_1..n sont contiguës : on s'arrête à la première
-# absente (garde-fou : 100 options maximum).
+# Select the "dhcp-option DNS <ip>" entries. "dhcp-option DOMAIN ..." entries
+# are ignored. foreign_option_1..n are contiguous: stop at the first missing
+# one (guardrail: 100 options max).
 servers=""
 count=0
 idx=1
@@ -42,11 +42,11 @@ while [ "$idx" -le 100 ]; do
 
     if [[ "$opt_val" =~ ^dhcp-option[[:space:]]+DNS[[:space:]]+([^[:space:]]+)$ ]]; then
         ip="${BASH_REMATCH[1]}"
-        # Validation minimale : IPv4 pointée ou IPv6 (contient ':'). Une
-        # valeur parasite ne doit jamais finir dans un server= de dnsmasq.
+        # Minimal validation: dotted IPv4 or IPv6 (contains ':'). A stray
+        # value must never end up in a server= line of dnsmasq.
         if [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "$ip" == *:* ]]; then
-            # Dédoublonnage + plafond : un push anormalement long ne doit
-            # pas inonder le fichier.
+            # Deduplication + cap: an abnormally long push must not flood
+            # the file.
             if ! grep -qx -- "$ip" <<< "$servers"; then
                 if [ -n "$servers" ]; then
                     servers+=$'\n'
@@ -61,10 +61,10 @@ while [ "$idx" -le 100 ]; do
     idx=$((idx + 1))
 done
 
-# Écriture : atomicité via tmp+mv si le répertoire est inscriptible (hook
-# --up en root) ; écriture directe sinon (hook --route-up en utilisateur
-# vpn : le fichier pré-créé vpn:vpn reste inscriptible, pas le répertoire
-# /run). Le lecteur (superviseur) tolère une lecture partielle transitoire.
+# Write: atomicity via tmp+mv if the directory is writable (--up hook as
+# root); direct write otherwise (--route-up hook as user vpn: the pre-created
+# vpn:vpn file stays writable, not the /run directory). The reader
+# (supervisor) tolerates a transient partial read.
 if [ -n "$servers" ]; then
     if touch "${file}.tmp.$$" 2>/dev/null; then
         printf '%s\n' "$servers" > "${file}.tmp.$$"

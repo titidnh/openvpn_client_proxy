@@ -1,38 +1,38 @@
 # ===========================================================================
-# .dockerignore - Fichiers à exclure de la construction Docker
-# 
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT
+# .dockerignore - Files to exclude from the Docker build
+#
+# Author: Vibe Code (2026 improvement)
+# License: MIT
 # Version: 2.0.0
 # ===========================================================================
 
-# Fichiers Git
+# Git files
 .git
 .gitignore
 
-# Fichiers de documentation (sauf ceux explicitement copiés)
+# Documentation files (except those explicitly copied)
 *.md
 LICENSE
 IMPROVE.md
 README.md
 
-# Fichiers temporaires et logs
+# Temporary files and logs
 *.log
 *.tmp
 *.swp
 *~
 
-# Fichiers de configuration locale
+# Local configuration files
 .ds_store
 .idea
 .vscode
 
-# Fichiers de build Docker
+# Docker build files
 Dockerfile*
 docker-compose*.yml
 .docker/
 
-# Fichiers de configuration sensible (ne doivent pas être dans l'image)
+# Sensitive configuration files (must not end up in the image)
 .env
 *.env
 *.pem
@@ -40,25 +40,25 @@ docker-compose*.yml
 *.crt
 *.conf.local
 
-# Répertoires de données persistantes (montés comme volumes)
+# Persistent data directories (mounted as volumes)
 vpn/
 
-# Fichiers de test et développement
+# Test and development files
 test*
 *.test
 *.spec
 
-# Fichiers de backup
+# Backup files
 *.bak
 *.old
 
-# Fichiers système
+# System files
 .DS_Store
 Thumbs.db
 
-# Fichiers de cache
+# Cache files
 *.cache
 .cache/
 
-# Fichiers de métriques temporaires
+# Temporary metrics files
 tmp/

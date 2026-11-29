@@ -8,10 +8,10 @@
 # Licensed under the same terms as the main project
 #
 
-# Source common utilities (no-op si common.sh est déjà chargé - superviseur,
-# tests bats : common.sh se garde lui-même du double sourcing via
-# COMMON_SH_LOADED ; le fallback /usr/local/lib/common.sh est inchangé dans
-# le conteneur)
+# Source common utilities (no-op if common.sh is already loaded - supervisor,
+# bats tests: common.sh protects itself against double sourcing via
+# COMMON_SH_LOADED; the /usr/local/lib/common.sh fallback is unchanged in
+# the container)
 # shellcheck source=/dev/null
 if [ "${COMMON_SH_LOADED:-}" != "true" ]; then
     source "${LIB_DIR:-/usr/local/lib}/common.sh"
@@ -22,10 +22,10 @@ download_blocklists() {
 
     mkdir -p "$DNS_BLOCKLIST_RAW_DIR"
 
-    # Anti rafale : ne pas re-télécharger à chaque retry interne du
-    # superviseur (mêmes causes que le problème DoT). On ne retélécharge
-    # que si le cache est plus vieux que DNS_BLOCKLIST_MIN_AGE, sauf appel
-    # forcé (refresh périodique qui supprime le fichier d'état avant).
+    # Anti-burst: do not re-download on every internal supervisor retry
+    # (same causes as the DoT problem). Only re-download if the cache is
+    # older than DNS_BLOCKLIST_MIN_AGE, except on a forced call
+    # (periodic refresh which deletes the state file beforehand).
     local min_age="${DNS_BLOCKLIST_MIN_AGE:-3600}"
 
     if [ -f "$DNS_BLOCKLIST_STATE_FILE" ]; then
@@ -36,14 +36,14 @@ download_blocklists() {
 
         if [ "$age" -lt "$min_age" ]; then
             log_json INFO "dns_blocklist" \
-                "cache encore frais - téléchargement ignoré" \
+                "cache still fresh - download skipped" \
                 "age=${age}s" "min_age=${min_age}s"
             return 0
         fi
     fi
 
     if ! command_exists curl; then
-        log_json WARN "dns_blocklist" "curl indisponible - blocklist désactivée"
+        log_json WARN "dns_blocklist" "curl not available - blocklist disabled"
         return 1
     fi
 
@@ -67,34 +67,34 @@ download_blocklists() {
             mv -f "$tmp" "$dest"
             ok=$((ok + 1))
 
-            # Mémoriser l'URL d'origine à côté du fichier pour que la
-            # compilation puisse logger le nombre de règles par liste.
+            # Remember the source URL next to the file so that compilation
+            # can log the number of rules per list.
             printf '%s\n' "$url" > "${DNS_BLOCKLIST_RAW_DIR}/list_${idx}.url"
 
             log_json INFO "dns_blocklist" \
-                "liste téléchargée" \
+                "list downloaded" \
                 "url=${url}" \
                 "bytes=$(wc -c < "$dest" 2>/dev/null || echo 0)"
         else
             rm -f "$tmp"
 
             log_json WARN "dns_blocklist" \
-                "échec téléchargement - conservation de la copie précédente si présente" \
+                "download failed - keeping the previous copy if present" \
                 "url=${url}"
         fi
     done
 
     if [ "$ok" -eq 0 ]; then
-        # Aucune source n'a répondu cette fois : si on a déjà des fichiers
-        # en cache d'une exécution précédente, on continue avec eux.
+        # No source answered this time: if we already have files cached
+        # from a previous run, we continue with them.
         if ls "${DNS_BLOCKLIST_RAW_DIR}"/*.txt >/dev/null 2>&1; then
             log_json WARN "dns_blocklist" \
-                "toutes les sources ont échoué - réutilisation du cache existant"
+                "all sources failed - reusing the existing cache"
             return 0
         fi
 
         log_json ERROR "dns_blocklist" \
-            "aucune liste disponible (échec + pas de cache) - blocklist inactive"
+            "no list available (failure + no cache) - blocklist inactive"
         return 1
     fi
 
@@ -107,7 +107,7 @@ compile_blocklists() {
     [ "${ENABLE_DNS_BLOCKLIST:-false}" = "true" ] || return 0
 
     if ! ls "${DNS_BLOCKLIST_RAW_DIR}"/*.txt >/dev/null 2>&1; then
-        log_json WARN "dns_blocklist" "aucun fichier source à compiler"
+        log_json WARN "dns_blocklist" "no source file to compile"
         return 1
     fi
 
@@ -120,25 +120,25 @@ compile_blocklists() {
     for f in "${DNS_BLOCKLIST_RAW_DIR}"/*.txt; do
         [ -f "$f" ] || continue
 
-        # URL d'origine si le manifest .url a été écrit au téléchargement,
-        # sinon le nom du fichier (cache issu d'une version antérieure)
+        # Source URL if the .url manifest was written at download time,
+        # otherwise the file name (cache from an earlier version)
         source_url=$(cat "${f%.txt}.url" 2>/dev/null || basename "$f")
 
         tmp_list=$(temp_file "blocklist_list")
 
-        # Format hosts : "0.0.0.0 domaine" ou "127.0.0.1 domaine"
+        # hosts format: "0.0.0.0 domain" or "127.0.0.1 domain"
         grep -E '^[[:space:]]*(0\.0\.0\.0|127\.0\.0\.1)[[:space:]]+[a-zA-Z0-9]' \
             "$f" 2>/dev/null | awk '{print $2}' >> "$tmp_list" || true
 
-        # Format Adblock/uBlock : "||domaine^"
+        # Adblock/uBlock format: "||domain^"
         grep -oE '\|\|[a-zA-Z0-9.-]+\^' \
             "$f" 2>/dev/null | sed 's/^||//; s/\^$//' >> "$tmp_list" || true
 
-        # Format dnsmasq : "local=/domaine/" (ex. hagezi dnsmasq)
+        # dnsmasq format: "local=/domain/" (e.g. hagezi dnsmasq)
         grep -oE 'local=/[a-zA-Z0-9.-]+/' \
             "$f" 2>/dev/null | sed 's|^local=/||; s|/$||' >> "$tmp_list" || true
 
-        # Format liste brute : un domaine par ligne, sans commentaire
+        # Raw list format: one domain per line, no comments
         grep -E '^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}[[:space:]]*$' \
             "$f" 2>/dev/null | awk '{print $1}' >> "$tmp_list" || true
 
@@ -148,22 +148,22 @@ compile_blocklists() {
         cat "$tmp_list" >> "$tmp_all"
         rm -f "$tmp_list"
 
-        # Visibilité par liste : 0 règle extrait = probablement un format
-        # non reconnu (déjà vu avec les listes dnsmasq "local=/domaine/")
+        # Per-list visibility: 0 rules extracted = probably an unrecognized
+        # format (already seen with dnsmasq lists "local=/domain/")
         if [ "$count_list" -eq 0 ]; then
             log_json WARN "dns_blocklist" \
-                "aucune règle extraite de la liste (format non reconnu ?)" \
-                "liste=${source_url}" \
-                "regles=${count_list}"
+                "no rule extracted from the list (unrecognized format?)" \
+                "list=${source_url}" \
+                "rules=${count_list}"
         else
             log_json INFO "dns_blocklist" \
-                "règles chargées depuis la liste" \
-                "liste=${source_url}" \
-                "regles=${count_list}"
+                "rules loaded from the list" \
+                "list=${source_url}" \
+                "rules=${count_list}"
         fi
     done
 
-    # Normalisation : minuscules, tri, dédoublonnage, format de domaine valide
+    # Normalization: lowercase, sort, dedup, valid domain format
     local tmp_clean
     tmp_clean=$(temp_file "blocklist_clean")
 
@@ -174,7 +174,7 @@ compile_blocklists() {
 
     rm -f "$tmp_all"
 
-    # Exclusions de sécurité : domaines locaux/réservés/infra jamais bloqués
+    # Safety exclusions: local/reserved/infra domains never blocked
     local tmp_filtered
     tmp_filtered=$(temp_file "blocklist_filtered")
 
@@ -183,7 +183,7 @@ compile_blocklists() {
 
     rm -f "$tmp_clean"
 
-    # Liste blanche utilisateur (DNS_BLOCKLIST_ALLOWLIST) - garde-fou faux positifs
+    # User allowlist (DNS_BLOCKLIST_ALLOWLIST) - false-positive guard
     local tmp_final
     tmp_final=$(temp_file "blocklist_final")
 
@@ -204,20 +204,20 @@ compile_blocklists() {
     local total
     total=$(wc -l < "$tmp_final" 2>/dev/null || echo 0)
 
-    # Garde-fou : une liste anormalement petite signale probablement un
-    # problème de parsing (format inconnu) plutôt qu'une vraie liste vide.
-    # On préfère garder l'ancienne compilation valide plutôt que de casser
-    # la résolution DNS avec une liste quasi-vide.
+    # Guard: an abnormally small list probably signals a parsing problem
+    # (unknown format) rather than a genuinely empty list.
+    # We prefer keeping the previous valid compilation rather than breaking
+    # DNS resolution with a near-empty list.
     if [ "$total" -lt 100 ]; then
         log_json WARN "dns_blocklist" \
-            "liste compilée anormalement petite - conservation de la version précédente" \
+            "compiled list abnormally small - keeping the previous version" \
             "count=${total}"
 
         rm -f "$tmp_final"
         return 1
     fi
 
-    # --- Fragment dnsmasq ---
+    # --- dnsmasq fragment ---
     local tmp_dnsmasq
     tmp_dnsmasq=$(temp_file "blocklist_dnsmasq")
 
@@ -229,7 +229,7 @@ compile_blocklists() {
     mv -f "$tmp_dnsmasq" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
     chmod 0644 "$DNS_BLOCKLIST_COMPILED_DNSMASQ" 2>/dev/null || true
 
-    # --- Fragment unbound ---
+    # --- unbound fragment ---
     mkdir -p "$(dirname "$DNS_BLOCKLIST_COMPILED_UNBOUND")"
 
     local tmp_unbound
@@ -245,10 +245,10 @@ compile_blocklists() {
     rm -f "$tmp_final"
 
     log_json INFO "dns_blocklist" \
-        "blocklist compilée" \
-        "domaines=${total}" \
-        "regles_extraites=${total_extracted}" \
-        "doublons_et_filtres=$((total_extracted - total))"
+        "blocklist compiled" \
+        "domains=${total}" \
+        "rules_extracted=${total_extracted}" \
+        "duplicates_and_filters=$((total_extracted - total))"
 
     return 0
 }
@@ -257,7 +257,7 @@ _blocklist_refresh_loop() {
     local interval="${DNS_BLOCKLIST_REFRESH_INTERVAL:-86400}"
 
     log_json INFO "dns_blocklist" \
-        "démarrage du rafraîchissement périodique" \
+        "periodic refresh started" \
         "interval=${interval}s"
 
     while true; do
@@ -266,19 +266,19 @@ _blocklist_refresh_loop() {
         local before_hash after_hash
         before_hash=$(md5sum "$DNS_BLOCKLIST_COMPILED_DNSMASQ" 2>/dev/null | awk '{print $1}')
 
-        # Forcer un vrai re-téléchargement (on ignore le cache d'âge minimal
-        # ici puisque c'est justement le rafraîchissement programmé).
+        # Force a real re-download (we ignore the minimum-age cache here
+        # since this is precisely the scheduled refresh).
         rm -f "$DNS_BLOCKLIST_STATE_FILE"
 
         if ! download_blocklists; then
             log_json WARN "dns_blocklist" \
-                "rafraîchissement périodique : téléchargement échoué, liste actuelle conservée"
+                "periodic refresh: download failed, current list kept"
             continue
         fi
 
         if ! compile_blocklists; then
             log_json WARN "dns_blocklist" \
-                "rafraîchissement périodique : compilation échouée, liste actuelle conservée"
+                "periodic refresh: compilation failed, current list kept"
             continue
         fi
 
@@ -286,16 +286,16 @@ _blocklist_refresh_loop() {
 
         if [ "$before_hash" = "$after_hash" ]; then
             log_json INFO "dns_blocklist" \
-                "rafraîchissement périodique : aucun changement"
+                "periodic refresh: no change"
             continue
         fi
 
         log_json INFO "dns_blocklist" \
-            "blocklist modifiée - rechargement du service DNS"
+            "blocklist modified - reloading the DNS service"
 
         if [ "${ENABLE_DOT:-false}" = "true" ]; then
-            # unbound relit tout son fichier de config (dont les "include:")
-            # sur un SIGHUP, pas besoin de le redémarrer.
+            # unbound re-reads its whole config file (including the "include:")
+            # on SIGHUP, no need to restart it.
             local ub_pid
             ub_pid=$(pidof unbound | awk '{print $1}' || true)
 
@@ -303,15 +303,15 @@ _blocklist_refresh_loop() {
                 kill -HUP "$ub_pid" 2>/dev/null || true
 
                 log_json INFO "dns_blocklist" \
-                    "unbound rechargé (nouvelle blocklist)" \
+                    "unbound reloaded (new blocklist)" \
                     "pid=${ub_pid}"
             fi
         else
-            # ATTENTION : cette boucle tourne dans un sous-shell. Toute
-            # ecriture dans SERVICE_PIDS serait perdue cote superviseur, qui
-            # garderait un PID perime et redemarrerait TOUTE la pile (C8).
-            # On relance dnsmasq via pidof ici, sans toucher SERVICE_PIDS :
-            # le superviseur detectera le nouveau processus par le port/DNS.
+            # WARNING: this loop runs in a subshell. Any write to SERVICE_PIDS
+            # would be lost on the supervisor side, which would keep a stale
+            # PID and restart the WHOLE stack (C8).
+            # We relaunch dnsmasq via pidof here, without touching SERVICE_PIDS:
+            # the supervisor will detect the new process by port/DNS.
             local dn_pid
             dn_pid=$(pidof dnsmasq | awk '{print $1}' || true)
             if [ -n "$dn_pid" ]; then
@@ -321,7 +321,7 @@ _blocklist_refresh_loop() {
             dnsmasq --no-daemon --conf-file="$DNSMASQ_CONF" --log-facility=- \
                 >/dev/null 2>&1 &
             log_json INFO "dns_blocklist" \
-                "dnsmasq relancé (nouvelle blocklist)" \
+                "dnsmasq relaunched (new blocklist)" \
                 "pid=$!"
         fi
     done
@@ -335,6 +335,6 @@ start_blocklist_refresh() {
     SERVICE_PIDS[blocklist_refresh]=$!
 
     log_json INFO "dns_blocklist" \
-        "boucle de rafraîchissement démarrée" \
+        "refresh loop started" \
         "pid=${SERVICE_PIDS[blocklist_refresh]}"
 }

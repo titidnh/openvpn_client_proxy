@@ -1,18 +1,19 @@
 # ===========================================================================
-# Release : le CHANGELOG est la source de verite (Keep a Changelog).
+# Release: the CHANGELOG is the source of truth (Keep a Changelog).
 #
-# Quand un run "Build and Publish Docker image" reussit sur main et que le
-# CHANGELOG contient une section "## [X.Y.Z]" dont le tag vX.Y.Z n'existe pas
-# encore, ce workflow cree la GitHub Release - l'API "Create a release" cree
-# aussi le tag, pointe sur le commit qui vient d'etre construit et publie.
+# When a "Build and Publish Docker image" run succeeds on main and the
+# CHANGELOG contains a "## [X.Y.Z]" section whose vX.Y.Z tag does not exist
+# yet, this workflow creates the GitHub Release - the "Create a release" API
+# also creates the tag, points it at the commit that was just built, and
+# publishes it.
 #
-# Declenche via workflow_run (et non via le push du tag) car un tag cree par
-# le GITHUB_TOKEN ne re-declenche pas les workflows GitHub (regle
-# anti-recursion) : les tags d'image versionnes sont publies par
-# docker-publish.yml, qui lit lui-meme la version dans le CHANGELOG.
+# Triggered via workflow_run (and not via the tag push) because a tag created
+# by the GITHUB_TOKEN does not re-trigger GitHub workflows (anti-recursion
+# rule): the versioned image tags are published by docker-publish.yml, which
+# reads the version from the CHANGELOG itself.
 #
-# Convention : une version ne quitte [Unreleased] qu'au moment de publier la
-# release - sinon elle partirait au premier push sur main suivant.
+# Convention: a version only leaves [Unreleased] when the release is
+# published - otherwise it would go out with the first push to main after it.
 # ===========================================================================
 name: Release
 
@@ -21,14 +22,14 @@ on:
     workflows: ["Build and Publish Docker image"]
     types: [completed]
 
-# Creation d'un tag + d'une release : contents: write requis.
+# Creating a tag + a release: contents: write required.
 permissions:
   contents: write
 
 jobs:
   release:
-    # La release n'est creee que si les images ont bien ete construites et
-    # publiees (conclusion success, branche main uniquement).
+    # The release is only created if the images were actually built and
+    # published (conclusion success, main branch only).
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main'
@@ -36,14 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Le commit exact qui vient d'etre construit, pas le HEAD courant.
+          # The exact commit that was just built, not the current HEAD.
           ref: ${{ github.event.workflow_run.head_sha }}
-          # Le garde-fou "tag deja publie ?" de l'etape "Extract version"
-          # fait un rev-parse refs/tags/vX.Y.Z : un checkout shallow par
-          # defaut (fetch-depth: 1) ne recupere AUCUN tag, le rev-parse
-          # echoue silencieusement, le garde-fou ne skippe pas et le POST
-          # /releases renvoie 422 (release deja existante) - exit 22 sous
-          # curl -f. Full history + tags pour que le check soit honnete.
+          # The "tag already published?" guard in the "Extract version" step
+          # runs a rev-parse refs/tags/vX.Y.Z: a shallow checkout by default
+          # (fetch-depth: 1) fetches NO tags, the rev-parse fails silently,
+          # the guard does not skip, and the POST /releases returns 422
+          # (release already exists) - exit 22 with curl -f. Full history +
+          # tags so that the check is honest.
           fetch-depth: 0
           fetch-tags: true
 
@@ -53,16 +54,16 @@ jobs:
           VERSION="$(grep -oP '^## \[\K[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | head -1)"
           if [ -z "$VERSION" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Aucune section de version dans CHANGELOG.md - rien a faire."
+            echo "No version section in CHANGELOG.md - nothing to do."
             exit 0
           fi
           if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Tag v$VERSION deja publie - rien a faire."
+            echo "Tag v$VERSION already published - nothing to do."
             exit 0
           fi
-          # Notes = section CHANGELOG de la version (les lignes vides et le
-          # separateur "---" de fin de section sont retires).
+          # Notes = CHANGELOG section of the version (blank lines and the
+          # "---" end-of-section separator are removed).
           awk -v ver="$VERSION" '
             $0 ~ "^## \\[" ver "\\]" { flag = 1; next }
             flag && /^## \[/ { exit }
@@ -80,7 +81,7 @@ jobs:
             echo "version=$VERSION"
             echo "skip=false"
           } >> "$GITHUB_OUTPUT"
-          echo "Release v$VERSION a creer."
+          echo "Release v$VERSION to be created."
 
       - name: Create the GitHub Release (and its tag)
         if: steps.ver.outputs.skip != 'true'
@@ -88,14 +89,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          # Defense en profondeur (ex: release creee par un run parallele
-          # entre le check de tag et le POST) : ne pas faire echouer le
-          # job en 422 si la release existe deja.
+          # Defense in depth (e.g. release created by a parallel run between
+          # the tag check and the POST): do not fail the job on 422 if the
+          # release already exists.
           if curl -sf -H "Authorization: Bearer $GH_TOKEN" \
                -H "Accept: application/vnd.github+json" \
                "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" \
                -o /dev/null; then
-            echo "Release v$VERSION deja existante - rien a faire."
+            echo "Release v$VERSION already exists - nothing to do."
             exit 0
           fi
           jq -n \
@@ -110,4 +111,4 @@ jobs:
             -H "X-GitHub-Api-Version: 2022-11-28" \
             --data-binary @payload.json \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/releases"
-          echo "Release v$VERSION creee."
+          echo "Release v$VERSION created."

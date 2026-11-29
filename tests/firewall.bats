@@ -53,9 +53,9 @@ teardown() {
 @test "ipt_add_853 IPv4 is idempotent - no duplicate rules" {
     local test_ip="1.2.3.4"
     
-    # Mock iptables : l'implémentation réelle appelle "iptables -C ..." puis
-    # "iptables -A ..." (option en $1). -C réussit une fois la règle posée
-    # (simulé par la présence du log d'ajout).
+    # Mock iptables: the real implementation calls "iptables -C ..." then
+    # "iptables -A ..." (option in $1). -C succeeds once the rule is in place
+    # (simulated by the presence of the add log).
     iptables() {
         case "$1" in
             -C)
@@ -87,7 +87,7 @@ teardown() {
 @test "ipt_add_853 IPv6 is idempotent" {
     local test_ip="2001:4860:4860::8888"
     
-    # Mock ip6tables (option en $1, cf. ipt6/ipt_add_853)
+    # Mock ip6tables (option in $1, cf. ipt6/ipt_add_853)
     ip6tables() {
         case "$1" in
             -C)
@@ -118,8 +118,8 @@ teardown() {
     local ipv4="1.2.3.4"
     local ipv6="2001:4860:4860::8888"
     
-    # Mock to distinguish calls (options en $1 ; toujours réussir pour que
-    # ipt_add_853 ne propage pas d'échec)
+    # Mock to distinguish calls (options in $1; always succeed so that
+    # ipt_add_853 does not propagate a failure)
     iptables() {
         echo "IPv4 iptables called" >> "$TEST_IPTABLES_LOG"
         return 0
@@ -316,11 +316,11 @@ teardown() {
 # ============================================================================
 # Test Group 8: VPN remote refresh (regression tests)
 # ============================================================================
-# Regression (round11 fix) : l etape 1 du refresh comparait les NOUVELLES IPs
-# a VPN_REMOTE_IPS (qui ne contient encore que les ANCIENNES IPs) - la boucle
-# etait un no-op, aucune regle ACCEPT n etait posee pour les nouveaux remotes,
-# et l etape 2 retirait les anciennes : kill switch total sur les nouvelles
-# IPs apres un refresh.
+# Regression (round11 fix): step 1 of the refresh compared the NEW IPs
+# to VPN_REMOTE_IPS (which still contains only the OLD IPs) - the loop
+# was a no-op, no ACCEPT rule was added for the new remotes,
+# and step 2 removed the old ones: total kill switch on the new
+# IPs after a refresh.
 
 @test "refresh_vpn_remote_ips adds ACCEPT rules for the NEW remote IPs" {
     export VPN_REMOTE_MAP="vpn.example.com=1.1.1.1,2.2.2.2"
@@ -340,15 +340,15 @@ teardown() {
     local rc=0
     refresh_vpn_remote_ips || rc=$?
 
-    # Retour 1 = IPs changees (signal au superviseur de re-epingler)
+    # Return 1 = IPs changed (signal to the supervisor to re-pin)
     [ "$rc" -eq 1 ]
-    # Nouvelles IPs : regles -A posees AVANT tout retrait
+    # New IPs: -A rules added BEFORE any removal
     grep -q -- '-A OUTPUT -o eth0 -d 3.3.3.3 -p udp --dport 1194 -j ACCEPT' "$out"
     grep -q -- '-A OUTPUT -o eth0 -d 4.4.4.4 -p udp --dport 1194 -j ACCEPT' "$out"
-    # Anciennes IPs retirees
+    # Old IPs removed
     grep -q -- '-D OUTPUT -o eth0 -d 1.1.1.1 -p udp --dport 1194 -j ACCEPT' "$out"
     grep -q -- '-D OUTPUT -o eth0 -d 2.2.2.2 -p udp --dport 1194 -j ACCEPT' "$out"
-    # Carte et endpoints re-epingles sur les nouvelles IPs
+    # Map and endpoints re-pinned on the new IPs
     [ "$VPN_REMOTE_MAP" = "vpn.example.com=3.3.3.3,4.4.4.4" ]
     [ "$VPN_REMOTE_IPS" = "3.3.3.3|1194|udp 4.4.4.4|1194|udp" ]
 }
@@ -363,7 +363,7 @@ teardown() {
     ip() { return 0; }
     resolve_vpn_ips() { return 1; }
 
-    refresh_vpn_remote_ips || return 1  # retour 0 attendu
+    refresh_vpn_remote_ips || return 1  # return 0 expected
 
     [ ! -s "$out" ]
     [ "$VPN_REMOTE_MAP" = "vpn.example.com=1.1.1.1" ]
@@ -385,11 +385,11 @@ teardown() {
     [ "$VPN_REMOTE_MAP" = "vpn.example.com=3.3.3.3" ]
 }
 
-# Regression (round11 fix) : cleanup_routes_on_restart supprimait "default via
-# 0.0.0.0" - sur les reseaux point-a-point c est la route physique par defaut,
-# rien ne la restaure jamais dans le namespace -> conteneur ENETUNREACH pour
-# toujours (OpenVPN "Network unreachable", dnsmasq "upstream DNS not
-# responding" en boucle). Le default ne doit JAMAIS etre supprime.
+# Regression (round11 fix): cleanup_routes_on_restart deleted "default via
+# 0.0.0.0" - on point-to-point networks that is the physical default route,
+# nothing ever restores it in the namespace -> container ENETUNREACH
+# forever (OpenVPN "Network unreachable", dnsmasq "upstream DNS not
+# responding" in a loop). The default must NEVER be deleted.
 
 @test "cleanup_routes_on_restart never deletes the default route" {
     local out="$BATS_TEST_TMPDIR/routes.log"
@@ -402,13 +402,13 @@ teardown() {
     cleanup_routes_on_restart
 
     ! grep -q -- 'ip route del default' "$out"
-    # Les routes /1 residuelles du tunnel sont nettoyees par prefixe
+    # The residual /1 routes of the tunnel are cleaned up by prefix
     grep -q -- 'ip route del 0.0.0.0/1' "$out"
     grep -q -- 'ip route del 128.0.0.0/1' "$out"
 }
 
 # ============================================================================
-# Test Group 9: DNS_BYPASS_VPN - bypass des serveurs DNS locaux
+# Test Group 9: DNS_BYPASS_VPN - bypass of the local DNS servers
 # ============================================================================
 
 @test "dns_bypass_enabled is false by default, true only when set" {

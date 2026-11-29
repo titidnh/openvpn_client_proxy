@@ -11,6 +11,7 @@ source "/usr/local/lib/dns_blocklist.sh"
 source "/usr/local/lib/dot.sh"
 source "/usr/local/lib/wireguard.sh"
 source "/usr/local/lib/supervisor.sh"
+source "/usr/local/lib/selftest.sh"
 
 # ===========================================================================
 # Prometheus metrics
@@ -50,27 +51,27 @@ start_metrics() {
 
     mkdir -p "$METRICS_DIR"
 
-    # Port et adresse d'écoute configurables (METRICS_PORT / METRICS_BIND).
-    # Défaut : loopback uniquement (127.0.0.1:9100), l'endpoint n'est jamais
-    # joignable depuis l'extérieur du conteneur. METRICS_BIND=0.0.0.0 est un
-    # opt-in EXPLICITE pour scraper depuis le LAN (Prometheus) : il expose
-    # l'état du VPN à tout le réseau, à réserver à un réseau de confiance, et
-    # doit s'accompagner d'un mapping de port dans docker-compose.
-    # Le pare-feu (setup_iptables) n'ouvre INPUT que si bind != loopback.
+    # Configurable listen port and address (METRICS_PORT / METRICS_BIND).
+    # Default: loopback only (127.0.0.1:9100), the endpoint is never
+    # reachable from outside the container. METRICS_BIND=0.0.0.0 is an
+    # EXPLICIT opt-in to scrape from the LAN (Prometheus): it exposes the
+    # VPN state to the whole network, to be reserved for a trusted network,
+    # and must come with a port mapping in docker-compose.
+    # The firewall (setup_iptables) only opens INPUT if bind != loopback.
     local bind="${METRICS_BIND:-127.0.0.1}"
     local port="${METRICS_PORT:-9100}"
 
-    # R4 : heredoc CITE - le contenu ne doit pas etre evalue a la generation.
-    # METRICS_DIR est injecte via printf, pas par interpolation du shell.
+    # R4: QUOTED heredoc - the content must not be evaluated at generation
+    # time. METRICS_DIR is injected via printf, not by shell interpolation.
     {
         printf '#!/bin/sh\nMETRICS_DIR=%s\n' "$(printf "%q" "${METRICS_DIR}")"
         cat <<'HANDLER'
 
-# Consommer la requete HTTP (jusqu'a la ligne vide) avant de repondre.
-# Sans cela socat ferme le socket avec des donnees non lues -> le client
-# recoit un RST et socat loggue "read(...): Connection reset by peer" a
-# CHAQUE scrape (bruit permanent en boucle dans docker logs). Un client
-# muet (EOF immediat, fallback nc) sort proprement de la boucle.
+# Consume the HTTP request (up to the empty line) before responding.
+# Without this, socat closes the socket with unread data -> the client
+# gets a RST and socat logs "read(...): Connection reset by peer" on
+# EVERY scrape (permanent loop noise in docker logs). A silent client
+# (immediate EOF, nc fallback) exits the loop cleanly.
 CR=$(printf '\r')
 while IFS= read -r line; do
     line=${line%"$CR"}
@@ -115,8 +116,8 @@ HANDLER
     update_metrics
 
     if command_exists socat; then
-        # -T 30 : timeout d'inactivite par connexion - un client qui
-        # n'envoie jamais sa requete ne garde pas un fork socat vivant.
+        # -T 30: per-connection idle timeout - a client that never sends
+        # its request does not keep a socat fork alive.
         socat -T 30 \
             TCP-LISTEN:"$port",bind="$bind",reuseaddr,fork \
             EXEC:/tmp/metrics_handler.sh &
@@ -147,11 +148,11 @@ HANDLER
 # Capabilities
 # ===========================================================================
 
-# S4 : l'ancienne implementation appelait prctl(PR_CAPBSET_DROP) dans un
-# processus python3 ENFANT : seul ce processus perdait ses capabilities,
-# puis se terminait. Superviseur et demons gardaient tout - la fonction
-# n'a jamais rien fait. La reduction des capabilities se fait desormais au
-# niveau du conteneur (cap_drop / cap_add dans docker-compose, voir README).
+# S4: the old implementation called prctl(PR_CAPBSET_DROP) in a python3
+# CHILD process: only that process lost its capabilities, then exited.
+# Supervisor and daemons kept everything - the function never did anything.
+# Capability reduction is now done at the container level (cap_drop / cap_add
+# in docker-compose, see README).
 drop_capabilities() {
     [ "${DROP_CAPS:-false}" = "true" ] || return 0
 
@@ -163,9 +164,9 @@ drop_capabilities() {
 # Proxy
 # ===========================================================================
 
-# NOTE : configure_privoxy_auth() est définie dans lib/common.sh - elle
-# génère la config runtime (/run/privoxy.config) depuis la config image
-# sans jamais modifier /etc (support rootfs read-only).
+# NOTE: configure_privoxy_auth() is defined in lib/common.sh - it generates
+# the runtime config (/run/privoxy.config) from the image config without
+# ever modifying /etc (read-only rootfs support).
 
 start_privoxy() {
     log_json INFO "start_privoxy" \
@@ -173,9 +174,9 @@ start_privoxy() {
 
     configure_privoxy_auth
 
-    # S3/S7 : Privoxy analyse du contenu web non fiable - ne pas le laisser
-    # en root. Il abandonne ses privileges apres le bind du port. L'UID sert
-    # aussi au filtre iptables PROXY_EGRESS (setup_proxy_egress_filter).
+    # S3/S7: Privoxy parses untrusted web content - do not leave it running
+    # as root. It drops its privileges after binding the port. The UID is
+    # also used by the PROXY_EGRESS iptables filter (setup_proxy_egress_filter).
     /usr/sbin/privoxy \
         --no-daemon \
         --user "${PROXY_RUN_USER:-vpn}" \
@@ -183,8 +184,8 @@ start_privoxy() {
 
     SERVICE_PIDS["privoxy"]=$!
 
-    # H4 : verifier que le demon a vraiment demarre (config invalide =
-    # processus qui meurt aussitot). Retour non nul pour le fail-closed.
+    # H4: verify that the daemon really started (invalid config = a process
+    # that dies immediately). Non-zero return for fail-closed.
     sleep_wait 1
     if ! is_process_running "${SERVICE_PIDS["privoxy"]}"; then
         log_json ERROR "start_privoxy" "privoxy died immediately (invalid config?)"
@@ -193,11 +194,11 @@ start_privoxy() {
 }
 
 start_nginx_auth() {
-    # C5 : nginx est un reverse proxy - il ne gere ni CONNECT ni le code 407.
-    # Les clients proxy envoient "Proxy-Authorization" et attendent "407",
-    # jamais "Authorization"/"401". On utilise tinyproxy (BasicAuth natif,
-    # CONNECT natif, reponses 407 correctes) comme frontal authentifiant
-    # devant Privoxy. Le nom de fonction est conserve pour compatibilite.
+    # C5: nginx is a reverse proxy - it handles neither CONNECT nor the 407
+    # code. Proxy clients send "Proxy-Authorization" and expect "407",
+    # never "Authorization"/"401". We use tinyproxy (native BasicAuth,
+    # native CONNECT, correct 407 responses) as the authenticating frontend
+    # in front of Privoxy. The function name is kept for compatibility.
     log_json INFO "start_nginx_auth" \
         "Starting authenticated proxy frontend (tinyproxy)"
 
@@ -207,20 +208,21 @@ start_nginx_auth() {
     [ -n "$user" ] && [ -n "$pass" ] || return 0
 
     if ! command_exists tinyproxy; then
-        # Fail-closed : sans frontal authentifiant, le proxy ne doit PAS
-        # rester muet (Privoxy n'ecoute que sur 127.0.0.1:PORT+1) ni exposer
-        # un port non protege. On arrete le superviseur avec une erreur.
+        # Fail-closed: without an authenticating frontend, the proxy must NOT
+        # stay silent (Privoxy only listens on 127.0.0.1:PORT+1) nor expose
+        # an unprotected port. We stop the supervisor with an error.
         log_json ERROR "start_nginx_auth" \
             "tinyproxy not found - cannot start authenticated proxy" \
             "hint=install tinyproxy in the image"
         return 1
     fi
 
-    # B2 : tinyproxy BasicAuth n'accepte quasiment que [A-Za-z0-9._-]
-    # (testé 1.11.1 : s3cr3t! p@ss a$b x:y a%b a&b a+b a=b a/b a,b a;b
-    # a'b a"b a(b) a?b a~b é -> "Syntax error", le demon refuse de partir).
-    # Valider le jeu exact et echouer explicitement plutot que de laisser
-    # le demon mourir en boucle.
+    # B2: tinyproxy BasicAuth almost only accepts [A-Za-z0-9._-]
+    # (tested 1.11.1: s3cr3t! p@ss a$b x:y a%b a&b a+b a=b a/b a,b a;b
+    # a'b a"b a(b) a?b a~b <accented char> -> "Syntax error", the daemon
+    # refuses to start).
+    # Validate the exact charset and fail explicitly rather than letting the
+    # daemon die in a loop.
     if ! [[ "$user" =~ ^[A-Za-z0-9._-]{1,64}$ ]] ||
        ! [[ "$pass" =~ ^[A-Za-z0-9._-]{1,128}$ ]]; then
         log_json ERROR "start_nginx_auth" \
@@ -231,7 +233,7 @@ start_nginx_auth() {
 
     local privoxy_internal_port=$((PROXY_PORT + 1))
 
-    # Attendre que Privoxy (backend interne) ecoute
+    # Wait for Privoxy (internal backend) to listen
     local i
     for i in 1 2 3 4 5; do
         if nc -z -w 1 127.0.0.1 "$privoxy_internal_port" >/dev/null 2>&1; then
@@ -243,11 +245,11 @@ start_nginx_auth() {
     mkdir -p /var/log/tinyproxy /run/tinyproxy
     chown tinyproxy:tinyproxy /var/log/tinyproxy /run/tinyproxy 2>/dev/null || true
 
-    # Read-only rootfs : la config générée (contient le mot de passe en
-    # clair) vit dans /run (tmpfs), jamais dans /etc.
+    # Read-only rootfs: the generated config (contains the plaintext
+    # password) lives in /run (tmpfs), never in /etc.
     local tiny_conf=/run/tinyproxy/tinyproxy_auth.conf
 
-    # umask 077 : la config contient le mot de passe en clair.
+    # umask 077: the config contains the plaintext password.
     umask 077
     cat > "$tiny_conf" <<TINYCONF
 Port ${PROXY_PORT}
@@ -263,18 +265,18 @@ Upstream http 127.0.0.1:${privoxy_internal_port}
 TINYCONF
     umask 022
 
-    # NB : pas de directive "Allow" - en tinyproxy une seule directive Allow
-    # suffit a refuser TOUTE adresse non listee (les clients Docker non
-    # loopback auraient eu 403 meme avec de bons identifiants). Le filtrage
-    # reseau est fait par iptables (ALLOW_EXTERNAL_PROXY_ACCESS).
-    # -d : foreground, sinon tinyproxy demonise et $! serait le PID du
-    # parent deja sorti (R1a).
+    # NB: no "Allow" directive - in tinyproxy a single Allow directive is
+    # enough to deny ANY unlisted address (non-loopback Docker clients would
+    # get a 403 even with good credentials). Network filtering is done by
+    # iptables (ALLOW_EXTERNAL_PROXY_ACCESS).
+    # -d: foreground, otherwise tinyproxy daemonizes and $! would be the PID
+    # of the already-exited parent (R1a).
     tinyproxy -d -c "$tiny_conf" &
     SERVICE_PIDS["nginx"]=$!
 
-    # B2 : sonde de vie - tinyproxy meurt aussitot sur une config refusee
-    # (BasicAuth invalide, port pris). Sans cette sonde, le superviseur
-    # bouclerait sur "auth proxy died".
+    # B2: liveness probe - tinyproxy dies immediately on a rejected config
+    # (invalid BasicAuth, port in use). Without this probe the supervisor
+    # would loop on "auth proxy died".
     sleep_wait 1
     if ! is_process_running "${SERVICE_PIDS["nginx"]}"; then
         log_json ERROR "start_nginx_auth" \
@@ -315,12 +317,11 @@ start_openvpn_local() {
 
     /usr/local/bin/openvpn.sh &
 
-# DNS_FROM_VPN : pré-créer le fichier cible vide appartenant à vpn:vpn
-# (mode 664). Le hook --route-up d'OpenVPN s'exécute APRÈS le drop de
-# privilèges (--user vpn) et /run n'est pas inscriptible par vpn :
-# sans pré-création, une reconnexion SIGUSR1 ne pourrait pas mettre à
-# jour les DNS poussés. vidé à chaque (re)démarrage du VPN pour ne
-# jamais appliquer les DNS d'une connexion précédente.
+# DNS_FROM_VPN: pre-create the empty target file owned by vpn:vpn
+# (mode 664). OpenVPN's --route-up hook runs AFTER the privilege drop
+# (--user vpn) and /run is not writable by vpn: without pre-creation a
+# SIGUSR1 reconnect could not update the pushed DNS. Cleared at every VPN
+# (re)start so the DNS of a previous connection are never applied.
     if [ "${DNS_FROM_VPN:-false}" = "true" ]; then
         local dns_file="${VPN_PUSHED_DNS_FILE:-/run/vpn-pushed-dns}"
         mkdir -p "$(dirname "$dns_file")" 2>/dev/null || true
@@ -335,10 +336,10 @@ start_openvpn_local() {
 
 start_wireguard_local() {
     if start_wireguard; then
-        # Le tunnel wg0 n'a pas de processus demon : le superviseur doit
-        # verifier l'interface (find_vpn_interface) et le handshake
-        # (wireguard_handshake_ok), pas un PID (C4-2). Un processus sentinelle
-        # est tout de meme garde pour la compat SERVICE_PIDS.
+        # The wg0 tunnel has no daemon process: the supervisor must check
+        # the interface (find_vpn_interface) and the handshake
+        # (wireguard_handshake_ok), not a PID (C4-2). A sentinel process is
+        # still kept for SERVICE_PIDS compatibility.
         sleep infinity &
         SERVICE_PIDS["vpn"]=$!
         log_json INFO "start_wireguard" "sentinel pid=${SERVICE_PIDS[vpn]} (supervision via interface/handshake)"
@@ -353,8 +354,8 @@ check_vpn_routing() {
     if ! vpn_tunnel_ready; then
         return 1
     fi
-    # WireGuard : l'interface peut exister sans handshake actif - sans
-    # handshake le tunnel ne route rien (C4-2).
+    # WireGuard: the interface can exist without an active handshake - without
+    # a handshake the tunnel routes nothing (C4-2).
     if [ "${VPN_TYPE_SELECTED:-openvpn}" = "wireguard" ]; then
         wireguard_handshake_ok || return 1
     fi
@@ -377,10 +378,10 @@ restart_vpn_service() {
     cleanup_routes_on_restart
     start_vpn_service
 
-    # Une reconnexion OpenVPN (TLS, pull de config, montage tun) prend
-    # facilement 5-15 s ; avec 5 s le superviseur declarait un echec alors
-    # que la reconnexion etait en cours et relancait toute la pile pour
-    # rien. Meme fenetre que wait_for_vpn_tunnel au demarrage.
+    # An OpenVPN reconnect (TLS, config pull, tun setup) easily takes 5-15 s;
+    # with a 5 s window the supervisor declared failure while the reconnect
+    # was still in progress and relaunched the whole stack for nothing.
+    # Same window as wait_for_vpn_tunnel at startup.
     local i
 
     for i in $(seq 1 30); do
@@ -450,15 +451,15 @@ run_service_healthcheck() {
     return 0
 }
 
-# IP publique reelle du reseau physique, memorisee en phase 0 (tunnel absent).
-# Reference anti-fuite : si l'IP publique via le tunnel egale cette IP, le
-# tunnel ne route rien (C6).
+# Real public IP of the physical network, captured in phase 0 (tunnel down).
+# Anti-leak reference: if the public IP via the tunnel equals this IP, the
+# tunnel routes nothing (C6).
 capture_real_ip() {
-    # Optionnelle (§4-5) : la requete revele l'IP reelle a un tiers a chaque
-    # demarrage - desactivee par defaut. Sans reference, la detection de
-    # fuite IP (public == IP reelle) est desactivee (loggue WARN).
+    # Optional (section 4-5): the request reveals the real IP to a third party on
+    # every startup - disabled by default. Without a reference, IP leak
+    # detection (public == real IP) is disabled (logged as WARN).
     if [ "${COLLECT_REAL_IP:-false}" != "true" ]; then
-        # 3.6 : sortir muet rend la desactivation invisible - INFO unique
+        # 3.6: staying silent would make the deactivation invisible - single INFO
         log_json INFO "capture_real_ip" \
             "leak detection disabled - COLLECT_REAL_IP=false"
         REAL_IP=""
@@ -470,8 +471,8 @@ capture_real_ip() {
         return 0
     fi
 
-    # Endpoint SANS DNS (le lockdown a vide le NAT Docker 127.0.0.11, la
-    # resolution de api.ipify.org echouerait). 1.1.1.1 repond en direct.
+    # Endpoint WITHOUT DNS (the lockdown emptied Docker's NAT 127.0.0.11, so
+    # resolving api.ipify.org would fail). 1.1.1.1 answers directly.
     REAL_IP=$(
         timeout 10 curl -fsS --max-time 8 "https://1.1.1.1/cdn-cgi/trace" 2>/dev/null |
             awk -F= '$1=="ip"{print $2}' || true
@@ -482,8 +483,8 @@ capture_real_ip() {
             "host public IP memorized (leak reference)" \
             "ip=${REAL_IP}"
     else
-        # Sans reference, la detection de fuite (public IP == IP reelle) est
-        # silencieusement desactivee : il faut le signaler, pas l'ignorer.
+        # Without a reference, leak detection (public IP == real IP) is
+        # silently disabled: this must be reported, not ignored.
         log_json WARN "capture_real_ip" \
             "could not capture host public IP - leak detection disabled"
     fi
@@ -509,8 +510,8 @@ check_vpn_ip() {
     fi
 
     local public_ip
-    # Le port interne Privoxy ne demande PAS d'auth : inutile (et dangereux,
-    # cf M6) d'y incorporer PROXY_USER/PROXY_PASS.
+    # Privoxy's internal port does NOT require auth: it is useless (and
+    # dangerous, cf M6) to embed PROXY_USER/PROXY_PASS there.
     local proxy_url="http://127.0.0.1:${proxy_port}"
 
     public_ip=$(
@@ -614,8 +615,8 @@ start_tailscale() {
 
     [ "${ENABLE_TAILSCALE:-false}" = "true" ] || return 0
 
-    # v12 : idempotent - le keepalive peut appeler start_tailscale en
-    # differe ; ne jamais lancer un deuxieme tailscaled.
+    # v12: idempotent - the keepalive may call start_tailscale deferred;
+    # never start a second tailscaled.
     if [ "${SERVICE_PIDS[tailscaled]:-0}" -ne 0 ] && \
        is_process_running "${SERVICE_PIDS[tailscaled]}"; then
         log_json DEBUG "start_tailscale" \
@@ -644,9 +645,9 @@ start_tailscale() {
     export TAILSCALE_SOCKET="$TAILSCALE_RUN_DIR/tailscaled.sock"
     SERVICE_PIDS["tailscaled"]=$!
 
-    # M8 : le CLI tailscale ne lit PAS TAILSCALE_SOCKET (variable
-    # containerboot) ; il faut --socket a chaque invocation, sinon le CLI
-    # cherche /var/run/tailscale/tailscaled.sock et ne joint pas le demon.
+    # M8: the tailscale CLI does NOT read TAILSCALE_SOCKET (a containerboot
+    # variable); --socket is required on every invocation, otherwise the CLI
+    # looks for /var/run/tailscale/tailscaled.sock and cannot reach the daemon.
     ts_cli() { tailscale --socket="$TAILSCALE_RUN_DIR/tailscaled.sock" "$@"; }
 
     local waited=0
@@ -667,11 +668,10 @@ start_tailscale() {
     up_flags=$(build_tailscale_up_flags)
 
     if [ -n "${TAILSCALE_AUTHKEY:-}" ]; then
-        # M6 : le CLI tailscale ne lit PAS TS_AUTHKEY (variable containerboot,
-        # confirmé par cmd/tailscale/cli/up.go). Seuls --auth-key=<cle> ou
-        # --auth-key=file:/chemin existent. On ecrit la cle dans un fichier
-        # 0600 (jamais sur la ligne de commande, visible dans ps) et on passe
-        # file: au CLI.
+        # M6: the tailscale CLI does NOT read TS_AUTHKEY (a containerboot
+        # variable, confirmed by cmd/tailscale/cli/up.go). Only --auth-key=<key>
+        # or --auth-key=file:/path exist. We write the key to a 0600 file (never
+        # on the command line, where it is visible in ps) and pass file: to the CLI.
         local authkey_file=/run/tailscale_authkey
         umask 077
         printf '%s' "$TAILSCALE_AUTHKEY" > "$authkey_file"
@@ -723,8 +723,8 @@ start_netbird() {
 
     [ "${ENABLE_NETBIRD:-false}" = "true" ] || return 0
 
-    # Idempotent (cf start_tailscale) : le keepalive peut appeler
-    # start_netbird en differe ; ne jamais lancer un deuxieme daemon.
+    # Idempotent (cf start_tailscale): the keepalive may call start_netbird
+    # deferred; never start a second daemon.
     if [ "${SERVICE_PIDS[netbird]:-0}" -ne 0 ] &&
        is_process_running "${SERVICE_PIDS[netbird]}"; then
         log_json DEBUG "start_netbird" \
@@ -754,11 +754,11 @@ start_netbird() {
     log_json INFO "start_netbird" \
         "starting netbird in foreground mode"
 
-    # --foreground-mode : le daemon tourne dans le processus lui-meme (pas
-    # de service systeme en conteneur), le superviseur suit son PID. La
-    # setup key et l'URL de management sont passees par l'environnement au
-    # processus netbird uniquement : le CLI netbird lit nativement
-    # NB_SETUP_KEY / NB_MANAGEMENT_URL, la cle n'apparait jamais dans ps.
+    # --foreground-mode: the daemon runs in the process itself (no system
+    # service in a container), the supervisor tracks its PID. The setup key
+    # and management URL are passed via the environment to the netbird process
+    # only: the netbird CLI natively reads NB_SETUP_KEY / NB_MANAGEMENT_URL,
+    # so the key never appears in ps.
     (
         if [ -n "${NETBIRD_SETUP_KEY:-}" ]; then
             export NB_SETUP_KEY="${NETBIRD_SETUP_KEY}"
@@ -824,15 +824,14 @@ trap cleanup INT TERM
 # Read-only filesystem (roadmap "Read-only filesystem")
 # ===========================================================================
 
-# Avec un root filesystem en lecture seule (docker run --read-only /
-# compose read_only: true), tout ce qui s'écrit au runtime doit vivre dans
-# des tmpfs : /run (configs générées dnsmasq/unbound/privoxy/tinyproxy,
-# VPN_PUSHED_DNS_FILE, sockets), /tmp (fichiers d'état), /var/tmp
-# (métriques), /var/log (logs des daemons). Échouer tôt et clairement si
-# un répertoire indispensable est en lecture seule - sinon les démons
-# mourraient plus tard avec des messages opaques (cat/sed sur un
-# filesystem EROFS). /var/log n'est pas fatal : seules les features
-# optionnelles (mesh VPN, logs daemons) y écrivent.
+# With a read-only root filesystem (docker run --read-only / compose
+# read_only: true), everything written at runtime must live in tmpfs:
+# /run (generated dnsmasq/unbound/privoxy/tinyproxy configs,
+# VPN_PUSHED_DNS_FILE, sockets), /tmp (state files), /var/tmp (metrics),
+# /var/log (daemon logs). Fail early and clearly if an essential directory
+# is read-only - otherwise the daemons would die later with opaque messages
+# (cat/sed on an EROFS filesystem). /var/log is not fatal: only optional
+# features (mesh VPN, daemon logs) write there.
 # Usage: check_runtime_writability
 check_runtime_writability() {
     local dir
