@@ -1,32 +1,32 @@
 # CI / Lint / Tests
 
-Documentation des contrôles qualité automatisés du projet.
+Documentation of the project's automated quality checks.
 
-## Pipeline CI (`.github/workflows/docker-publish.yml`)
+## CI pipeline (`.github/workflows/docker-publish.yml`)
 
-Un workflow unique, `docker-publish.yml`, exécute deux jobs :
+A single workflow, `docker-publish.yml`, runs two jobs:
 
-### Job `checks` (bloque la publication en cas d'échec)
+### Job `checks` (blocks publishing on failure)
 
-1. **Syntaxe Bash** — `bash -n` sur tous les fichiers `*.sh` du dépôt
-2. **ShellCheck** — `shellcheck -S error` sur tous les scripts + `tests/security_regression.bats`
-3. **Tests du parser OpenVPN** — `CODE="$GITHUB_WORKSPACE" bash tests/parse_tests.sh` (autonome : ni root ni réseau)
-4. **Tests de régression sécurité** — `bats tests/security_regression.bats` (bloquant)
-5. **Suite bats legacy** — `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats` — réparée (octobre 2026, backlog Q1 de docs/SECURITY_REVIEW.md) et désormais bloquante
+1. **Bash syntax** — `bash -n` on all `*.sh` files in the repository
+2. **ShellCheck** — `shellcheck -S error` on all scripts + `tests/security_regression.bats`
+3. **OpenVPN parser tests** — `CODE="$GITHUB_WORKSPACE" bash tests/parse_tests.sh` (self-contained: no root, no network)
+4. **Security regression tests** — `bats tests/security_regression.bats` (blocking)
+5. **Legacy bats suite** — `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats` — fixed (October 2026, backlog Q1 of docs/SECURITY_REVIEW.md) and now blocking
 
-### Job `build-and-push` (après `checks`, hors pull request)
+### Job `build-and-push` (after `checks`, except on pull requests)
 
-- Build multi-arch (`linux/amd64`, `linux/arm64`) via Buildx/QEMU
-- Publication sur **Docker Hub** (`titidnh/openvpn_client_proxy`) : `latest` sur `main`, `X.Y.Z` / `X.Y` / `X` sur les tags `v*`
-- Scan **Trivy** (HIGH/CRITICAL) — informationnel (`exit-code 0`) pour l'instant ; à passer en bloquant une fois la baseline établie (docs/SECURITY_REVIEW.md §4.3)
+- Multi-arch build (`linux/amd64`, `linux/arm64`) via Buildx/QEMU
+- Publish to **Docker Hub** (`titidnh/openvpn_client_proxy`): `latest` on `main`, `X.Y.Z` / `X.Y` / `X` on `v*` tags
+- **Trivy** scan (HIGH/CRITICAL) — informational (`exit-code 0`) for now; to be made blocking once the baseline is established (docs/SECURITY_REVIEW.md section 4.3)
 
-Le `GITHUB_TOKEN` est en lecture seule (`permissions: contents: read`) ; le push Docker Hub utilise ses propres secrets.
+The `GITHUB_TOKEN` is read-only (`permissions: contents: read`); the Docker Hub push uses its own secrets.
 
-## Vérifications locales
+## Local checks
 
 ### ShellCheck
 
-`.shellcheckrc` ajuste les vérifications au dépôt :
+`.shellcheckrc` adjusts the checks for this repository:
 
 ```bash
 shellcheck scripts/*.sh lib/*.sh
@@ -34,35 +34,35 @@ shellcheck scripts/*.sh lib/*.sh
 
 ### shfmt
 
-`.shfmtrc` impose l'indentation à 4 espaces :
+`.shfmtrc` enforces 4-space indentation:
 
 ```bash
-shfmt -d scripts/*.sh lib/*.sh       # vérification (dry-run)
-shfmt -i 4 -w scripts/*.sh lib/*.sh  # réécriture
+shfmt -d scripts/*.sh lib/*.sh       # check (dry-run)
+shfmt -i 4 -w scripts/*.sh lib/*.sh  # rewrite
 ```
 
 ### BATS
 
 ```bash
 sudo apt-get install bats       # Debian/Ubuntu
-CODE="$PWD" bash tests/parse_tests.sh # tests du parser (sans root)
+CODE="$PWD" bash tests/parse_tests.sh # parser tests (no root needed)
 bats tests/security_regression.bats
-bats tests/*.bats               # suite complète (legacy + régression sécurité)
+bats tests/*.bats               # full suite (legacy + security regression)
 ```
 
-### Hook pre-commit
+### Pre-commit hook
 
-`scripts/pre-commit.sh` exécute ShellCheck sur les fichiers `.sh` stagés :
+`scripts/pre-commit.sh` runs ShellCheck on staged `.sh` files:
 
 ```bash
 cp scripts/pre-commit.sh .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 ```
 
-## Vue d'ensemble des tests
+## Test overview
 
-| Fichier | Contenu | CI |
+| File | Content | CI |
 |---|---|---|
-| `tests/parse_tests.sh` | Parsing des `remote` OpenVPN (CRLF, BOM, blocs `<connection>`, `rport`) — autonome | Bloquant |
-| `tests/security_regression.bats` | Régressions sécurité | Bloquant |
-| `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats` | Suite legacy — réparée (octobre 2026) | Bloquant |
+| `tests/parse_tests.sh` | OpenVPN `remote` parsing (CRLF, BOM, `<connection>` blocks, `rport`) — self-contained | Blocking |
+| `tests/security_regression.bats` | Security regressions | Blocking |
+| `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats` | Legacy suite — fixed (October 2026) | Blocking |

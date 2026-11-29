@@ -1,38 +1,37 @@
 # ===========================================================================
-# Dockerfile pour openvpn_client_proxy
+# Dockerfile for openvpn_client_proxy
 # 
-# Image Docker légère avec :
+# Lightweight Docker image with:
 # - OpenVPN client
 # - HTTP proxy (Privoxy)
 # - Local DNS resolver (dnsmasq)
 # - DNS-over-TLS (Unbound)
-# - Optionnellement Tailscale / NetBird
+# - Optionally Tailscale / NetBird
 # 
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT
-# Version: 3.1.0
+# Author: Vibe Code (2026 improvement)
+# License: MIT
+# Version: 3.2.0
 # ===========================================================================
 
 # ===========================================================================
-# Stage 1 - Téléchargement des binaires Tailscale
+# Stage 1 - Downloading the Tailscale binaries
 # ===========================================================================
-# Download seulement les deux binaires dont nous avons besoin (tailscale + tailscaled).
-# L'utilisation d'un stage dédié évite d'inclure l'outil de construction dans
-# l'image finale et permet à BuildKit de mettre en cache la couche de téléchargement
-# indépendamment.
+# Download only the two binaries we need (tailscale + tailscaled).
+# Using a dedicated stage avoids including the build tool in the final
+# image and lets BuildKit cache the download layer independently.
 # ===========================================================================
 FROM alpine:3.24 AS tailscale-dl
 
 ARG TARGETARCH
-# S6 : version FIGEE + empreinte SHA256 verifiee (les binaires tournent en
-# root avec NET_ADMIN). Pour mettre a jour : lire "TarballsVersion" sur
-# https://pkgs.tailscale.com/stable/?mode=json puis recopier le contenu de
+# S6: pinned version + verified SHA256 fingerprint (the binaries run as
+# root with NET_ADMIN). To update: read "TarballsVersion" at
+# https://pkgs.tailscale.com/stable/?mode=json then copy the contents of
 # https://pkgs.tailscale.com/stable/tailscale_<version>_<arch>.tgz.sha256
-ARG TAILSCALE_VERSION=1.102.5
-ARG TAILSCALE_SHA256_AMD64=65e6d7f19ad7e1c87d20c2a21e92f38a96795cb897af54b04536590e1c148d12
-ARG TAILSCALE_SHA256_ARM64=60d60109e33d097318c66adc1f1b4e78e528fa1c0357e8bfe82af99f21a18b89
-# ARM32 (linux/arm/v7, anciens Raspberry Pi) : archive "arm" du meme canal.
-ARG TAILSCALE_SHA256_ARM=18435a88651dc69cb762cdcbe4910b05d8b8c038604cb17e1492770a58e2feb0
+ARG TAILSCALE_VERSION=1.104.7
+ARG TAILSCALE_SHA256_AMD64=e56693ff74a64f2591b7e819c280635a100aae1ddfb0ef058fcd052b7cd8d16c
+ARG TAILSCALE_SHA256_ARM64=d6bed2720310b328b861f943d7b4016c5358a9bad60575eb51e8143b79068484
+# ARM32 (linux/arm/v7, older Raspberry Pi): "arm" archive from the same channel.
+ARG TAILSCALE_SHA256_ARM=1c753fef45d497491081db37552b7a2a42c7932292743bf6936cb1a42b6bceb0
 
 RUN apk add --no-cache curl tar \
  && ARCH="${TARGETARCH:-amd64}" \
@@ -54,13 +53,13 @@ RUN apk add --no-cache curl tar \
  && chmod 755 tailscale tailscaled
 
 # ===========================================================================
-# Stage 2 - Téléchargement du binaire NetBird
+# Stage 2 - Downloading the NetBird binary
 # ===========================================================================
-# Même approche que Tailscale : stage dédié, version FIGÉE + empreinte
-# SHA256 vérifiée (le binaire tourne en root avec NET_ADMIN). Pour mettre à
-# jour : lire l'empreinte de netbird_<version>_linux_<arch>.tar.gz sur
+# Same approach as Tailscale: dedicated stage, pinned version + verified
+# SHA256 fingerprint (the binary runs as root with NET_ADMIN). To update:
+# read the fingerprint of netbird_<version>_linux_<arch>.tar.gz at
 # https://github.com/netbirdio/netbird/releases (asset
-# netbird_<version>_checksums.txt) puis recopier la valeur correspondante.
+# netbird_<version>_checksums.txt) then copy the matching value.
 # ===========================================================================
 FROM alpine:3.24 AS netbird-dl
 
@@ -68,10 +67,10 @@ ARG TARGETARCH
 ARG NETBIRD_VERSION=0.81.3
 ARG NETBIRD_SHA256_AMD64=cbdea310068e35449f034544d5137fefee8f6d948fffd020883ffc8b3bab63b1
 ARG NETBIRD_SHA256_ARM64=980eef938177108bdfa7d802566b6309123592a58631349a78f11cd97c76c22d
-# ARM32 (linux/arm/v7) : NetBird ne publie pas d'asset "arm" pour le binaire
-# principal ; l'asset linux_armv6 (GOARM=6, empreinte ci-dessous) est utilise -
-# un binaire compile GOARM=6 tourne nativement sur tout CPU armv7 (Raspberry
-# Pi 2/3/4 en OS 32 bits, etc.). NB_ASSET_ARCH fait la traduction archee.
+# ARM32 (linux/arm/v7): NetBird does not publish an "arm" asset for the main
+# binary; the linux_armv6 asset (GOARM=6, fingerprint below) is used instead -
+# a GOARM=6 binary runs natively on any armv7 CPU (Raspberry Pi 2/3/4 on a
+# 32-bit OS, etc.). NB_ASSET_ARCH handles the arch mapping.
 ARG NETBIRD_SHA256_ARM=d3f8b25610bbd5bff86aa70cc5e11334c43589c5ff1873c9536732cbec616f01
 
 RUN apk add --no-cache curl tar \
@@ -91,22 +90,22 @@ RUN apk add --no-cache curl tar \
  && chmod 755 netbird
 
 # ===========================================================================
-# Stage 3 - Image finale
+# Stage 3 - Final image
 # ===========================================================================
 FROM alpine:3.24
 
 # ---------------------------------------------------------------------------
-# Métadonnées de l'image
+# Image metadata
 # ---------------------------------------------------------------------------
 LABEL org.opencontainers.image.title="openvpn-client-proxy" \
       org.opencontainers.image.description="Lightweight Docker container running an OpenVPN client, an HTTP proxy (Privoxy), and a local DNS resolver (dnsmasq) — featuring a network kill switch, DNS leak protection, optional proxy authentication, and optional Tailscale and NetBird integration." \
-      org.opencontainers.image.version="3.1.0" \
+      org.opencontainers.image.version="3.2.0" \
       org.opencontainers.image.authors="titidnh" \
       org.opencontainers.image.url="https://github.com/titidnh/openvpn_client_proxy" \
       org.opencontainers.image.licenses="MIT"
 
 # ---------------------------------------------------------------------------
-# Variables d'environnement par défaut
+# Default environment variables
 # ---------------------------------------------------------------------------
 ENV ENABLE_TAILSCALE=false \
     TAILSCALE_AUTHKEY="" \
@@ -121,13 +120,13 @@ ENV ENABLE_TAILSCALE=false \
     VPN_TYPE="openvpn" \
     OPENVPN_ENABLED="true" \
     WIREGUARD_ENABLED="false" \
-    # Review sécurité 2026-10 : openvpn abandonne ses privilèges après la
-    # création du tun (--user vpn --group vpn, voir openvpn.sh).
+    # Security review 2026-10: openvpn drops its privileges after creating
+    # the tun device (--user vpn --group vpn, see openvpn.sh).
     OPENVPN_DROP_PRIVILEGES="true" \
     DNS_SERVER_1="94.140.14.14" \
     DNS_SERVER_2="94.140.15.15" \
-    # DNS_FROM_VPN : bascule dnsmasq sur le DNS poussé par le fournisseur
-    # (dhcp-option OpenVPN / ligne DNS du wg0.conf) une fois le tunnel actif.
+    # DNS_FROM_VPN: switches dnsmasq to the DNS pushed by the provider
+    # (OpenVPN dhcp-option / DNS line of wg0.conf) once the tunnel is up.
     DNS_FROM_VPN="false" \
     VPN_PUSHED_DNS_FILE="/run/vpn-pushed-dns" \
     PROXY_USER="" \
@@ -153,19 +152,20 @@ ENV ENABLE_TAILSCALE=false \
     SKIP_HEALTHCHECK_FIRST_MINUTES=2
 
 # ---------------------------------------------------------------------------
-# Utilisateur système
-# Alpine utilise addgroup / adduser au lieu de groupadd / useradd
+# System user
+# Alpine uses addgroup / adduser instead of groupadd / useradd
 # ---------------------------------------------------------------------------
 RUN addgroup -S vpn && adduser -S -G vpn -H -s /sbin/nologin vpn
+RUN id tinyproxy >/dev/null 2>&1 || (addgroup -S tinyproxy && adduser -S -G tinyproxy -H -s /sbin/nologin tinyproxy)
 
 # ---------------------------------------------------------------------------
-# Paquets runtime
+# Runtime packages
 # Notes:
-#   - busybox (inclus dans Alpine base) fournit nslookup → pas besoin de dnsutils
-#   - tini est dans le repo principal d'Alpine
-#   - ip6tables est regroupé avec iptables sur Alpine
-#   - tinyproxy pour l'authentification proxy optionnelle (CONNECT + 407 natifs)
-#   - socat pour le serveur de métriques (meilleur que nc pour le fallback)
+#   - busybox (included in the Alpine base) provides nslookup → no need for dnsutils
+#   - tini is in Alpine's main repository
+#   - ip6tables is grouped with iptables on Alpine
+#   - tinyproxy for optional proxy authentication (native CONNECT + 407)
+#   - socat for the metrics server (better than nc for the fallback)
 # ---------------------------------------------------------------------------
 RUN apk add --no-cache \
       bash \
@@ -187,17 +187,17 @@ RUN apk add --no-cache \
       wireguard-tools \
       wireguard-go
 
-# S'assurer que les répertoires runtime d'unbound existent et sont détenus par l'utilisateur unbound
+# Make sure unbound's runtime directories exist and are owned by the unbound user
 RUN mkdir -p /var/lib/unbound /etc/unbound \
  && chown -R unbound:unbound /var/lib/unbound /etc/unbound 2>/dev/null || true
 
-# D1/D2 : ancre racine DNSSEC. Le 11 octobre 2026 la zone racine n'est plus
-# signee que par KSK-2024 (key tag 38696) ; unbound-anchor d'une image Alpine
-# plus ancienne peut ne livrer que 20326. On genere root.key avec unbound-anchor
-# (qui embarque 20326) puis on garantit la presence de la nouvelle ancre
-# officielle 38696 si elle manque. RFC 5011 ajoutera les ancres futures
-# automatiquement tant que root.key reste inscriptible par l'utilisateur
-# unbound (chown au runtime, voir lib/dot.sh).
+# D1/D2: DNSSEC root anchor. As of October 11, 2026 the root zone is only
+# signed by KSK-2024 (key tag 38696); unbound-anchor from an older Alpine
+# image may only ship 20326. We generate root.key with unbound-anchor
+# (which embeds 20326) then guarantee the presence of the new official
+# anchor 38696 if it is missing. RFC 5011 will add future anchors
+# automatically as long as root.key stays writable by the unbound user
+# (chown at runtime, see lib/dot.sh).
 RUN unbound-anchor -a /var/lib/unbound/root.key 2>/dev/null || true \
  && grep -q 38696 /var/lib/unbound/root.key 2>/dev/null \
     || sed -i '1i . IN DS 38696 8 2 683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16' /var/lib/unbound/root.key 2>/dev/null || true \
@@ -205,32 +205,32 @@ RUN unbound-anchor -a /var/lib/unbound/root.key 2>/dev/null || true \
  && chmod 644 /var/lib/unbound/root.key
 
 # ---------------------------------------------------------------------------
-# Binaires Tailscale depuis le stage 1
+# Tailscale binaries from stage 1
 # ---------------------------------------------------------------------------
 COPY --from=tailscale-dl /tailscale  /usr/local/bin/tailscale
 COPY --from=tailscale-dl /tailscaled /usr/local/bin/tailscaled
 
 # ---------------------------------------------------------------------------
-# Binaire NetBird depuis le stage 2
+# NetBird binary from stage 2
 # ---------------------------------------------------------------------------
 COPY --from=netbird-dl /netbird /usr/local/bin/netbird
 
 # ---------------------------------------------------------------------------
-# Scripts d'application et configuration Privoxy
+# Application scripts and Privoxy configuration
 # ---------------------------------------------------------------------------
-# Créer le répertoire lib
+# Create the lib directory
 RUN mkdir -p /usr/local/lib
 
-# Copier les scripts avec les bonnes permissions
-# Review sécurité 2026-10 : vpn-startup.sh (legacy daemon, parsing WireGuard
-# faible) retiré de l'image - le superviseur utilise openvpn.sh + lib/wireguard.sh.
+# Copy the scripts with the right permissions
+# Security review 2026-10: vpn-startup.sh (legacy daemon, weak WireGuard
+# parsing) removed from the image - the supervisor uses openvpn.sh + lib/wireguard.sh.
 COPY --chmod=0755 scripts/openvpn.sh      /usr/local/bin/openvpn.sh
 COPY --chmod=0755 scripts/vpn-selector.sh /usr/local/bin/vpn-selector.sh
 COPY --chmod=0755 scripts/vpn-dns-up.sh  /usr/local/bin/vpn-dns-up.sh
 COPY --chmod=0755 scripts/healthcheck.sh  /usr/local/bin/healthcheck.sh
 COPY --chmod=0755 scripts/start.sh        /start.sh
 
-# Copier les bibliothèques de fonctions
+# Copy the function libraries
 COPY --chmod=0755 lib/common.sh        /usr/local/lib/common.sh
 COPY --chmod=0755 lib/dns_blocklist.sh /usr/local/lib/dns_blocklist.sh
 COPY --chmod=0755 lib/firewall.sh     /usr/local/lib/firewall.sh
@@ -238,11 +238,12 @@ COPY --chmod=0755 lib/dot.sh          /usr/local/lib/dot.sh
 COPY --chmod=0755 lib/dns_runtime.sh  /usr/local/lib/dns_runtime.sh
 COPY --chmod=0755 lib/wireguard.sh    /usr/local/lib/wireguard.sh
 COPY --chmod=0755 lib/supervisor.sh   /usr/local/lib/supervisor.sh
+COPY --chmod=0755 lib/selftest.sh     /usr/local/lib/selftest.sh
 
-# Supprimer les retours chariot (pour compatibilité Windows CRLF → LF)
+# Remove carriage returns (for Windows CRLF → LF compatibility)
 RUN find /usr/local/bin /usr/local/lib /start.sh -type f \( -name '*.sh' -o -name 'start.sh' \) -exec sed -i 's/\r$//' {} \; 2>/dev/null || true
 
-# Copier la configuration Privoxy et les fichiers de filtres
+# Copy the Privoxy configuration and filter files
 COPY --chown=vpn:vpn \
      config/privoxy/privoxy.config \
      config/privoxy/default.action \
@@ -251,14 +252,14 @@ COPY --chown=vpn:vpn \
      config/privoxy/user.filter \
      /etc/privoxy/
 
-# Read-only rootfs (roadmap "Read-only filesystem") : le paquet Alpine privoxy
-# livre /etc/privoxy en 0770 root:root (fichiers 0660). Apres le drop de
-# privileges de privoxy (--user vpn), les actionsfiles/filterfiles ne sont
-# plus lisibles ("can't load re_filterfile ...: Permission denied") : le
-# repertoire n'est pas traversable par vpn. Sur un rootfs inscriptible,
-# start.sh masquait le probleme par un chmod a+rx /etc/privoxy au runtime ;
-# en mode read-only /etc n'est plus modifiable -> normalisation au BUILD.
-# Idem pour templates/ (pages d'erreur/blocage, lues par le user vpn).
+# Read-only rootfs (roadmap "Read-only filesystem"): the Alpine privoxy
+# package ships /etc/privoxy as 0770 root:root (files 0660). After privoxy's
+# privilege drop (--user vpn), the actionsfiles/filterfiles are no longer
+# readable ("can't load re_filterfile ...: Permission denied"): the
+# directory is not traversable by vpn. On a writable rootfs, start.sh hid
+# the problem with a runtime chmod a+rx /etc/privoxy; in read-only mode
+# /etc is no longer modifiable -> normalization at BUILD time.
+# Same for templates/ (error/block pages, read by the vpn user).
 RUN chmod 0755 /etc/privoxy /etc/privoxy/templates \
  && chmod 0644 /etc/privoxy/privoxy.config \
                /etc/privoxy/default.action \
@@ -268,7 +269,7 @@ RUN chmod 0755 /etc/privoxy /etc/privoxy/templates \
  && find /etc/privoxy/templates -maxdepth 1 -type f -exec chmod 0644 {} +
 
 # ---------------------------------------------------------------------------
-# Volumes et healthcheck
+# Volumes and healthcheck
 # ---------------------------------------------------------------------------
 VOLUME ["/vpn", "/var/lib/tailscale", "/var/lib/netbird"]
 
@@ -276,6 +277,6 @@ HEALTHCHECK --interval=30s --timeout=20s --start-period=30s --retries=3 \
   CMD /usr/local/bin/healthcheck.sh || exit 1
 
 # ---------------------------------------------------------------------------
-# Point d'entrée
+# Entry point
 # ---------------------------------------------------------------------------
 ENTRYPOINT ["/sbin/tini", "--", "/start.sh"]

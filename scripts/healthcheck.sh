@@ -3,40 +3,40 @@
 set -euo pipefail
 
 # ===========================================================================
-# healthcheck.sh - Vérification de santé pour openvpn_client_proxy
+# healthcheck.sh - Health check for openvpn_client_proxy
 # 
-# Ce script vérifie que tous les services sont opérationnels :
-# 1. OpenVPN est en cours d'exécution
-# 2. Le routage passe par tun/tap
-# 3. Le DNS local fonctionne
-# 4. Le proxy peut sortir vers un endpoint fiable
+# This script verifies that all services are operational:
+# 1. OpenVPN is running
+# 2. Routing goes through tun/tap
+# 3. Local DNS works
+# 4. The proxy can reach a reliable endpoint
 # 
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT
-# Version: 3.1.0
+# Author: Vibe Code (2026 improvement)
+# License: MIT
+# Version: 3.2.0
 # ===========================================================================
 
 
-# Charger les fonctions communes
+# Load common functions
 source "/usr/local/lib/common.sh"
 
-# Initialiser l'environnement
+# Initialize the environment
 init_environment
 
 # ===========================================================================
 # Configuration
 # ===========================================================================
 
-# Variables d'environnement avec valeurs par défaut
+# Environment variables with default values
 ROUTE_TEST_IP="${ROUTE_TEST_IP:-$DEFAULT_ROUTE_TEST_IP}"
 PROXY_TEST_HOST="${PROXY_TEST_HOST:-$DEFAULT_PROXY_TEST_HOST}"
 PROXY_TEST_URL="${PROXY_TEST_URL:-$DEFAULT_PROXY_TEST_URL}"
 
 # ===========================================================================
-# Fonctions locales
+# Local functions
 # ===========================================================================
 
-# Vérifie que le routage OpenVPN est actif
+# Checks that OpenVPN routing is active
 # Usage: check_openvpn_routing
 check_openvpn_routing() {
     local dev
@@ -44,27 +44,27 @@ check_openvpn_routing() {
     [ -n "$dev" ]
 }
 
-# Vérifie que le DNS local fonctionne
+# Checks that local DNS works
 # Usage: check_dns_local
 check_dns_local() {
     test_dns_resolution "$PROXY_TEST_HOST" "127.0.0.1"
 }
 
-# Vérifie que le proxy HTTP fonctionne avec un test réel via une URL externe
+# Checks that the HTTP proxy works with a real test via an external URL
 # Usage: check_http_proxy
 check_http_proxy() {
     local proxy_port
     proxy_port=$(get_privoxy_port)
     
-    # 1) Vérifier que le proxy écoute
+    # 1) Check that the proxy is listening
     if ! nc -z -w 2 127.0.0.1 "$proxy_port" 2>/dev/null; then
         log_json ERROR "healthcheck" "privoxy not listening on $proxy_port"
         return 1
     fi
     
-    # 2) Test reel via proxy avec PROXY_TEST_URL (204 attendu). Aucun
-    # fallback : Privoxy repond lui-meme 502/503 en page d'erreur quand le
-    # tunnel est mort, donc un grep sur "HTTP" validerait a tort (H1).
+    # 2) Real test via the proxy with PROXY_TEST_URL (204 expected). No
+    # fallback: Privoxy itself answers 502/503 on its error page when the
+    # tunnel is dead, so grepping for "HTTP" would wrongly validate (H1).
     if timeout 8 curl -s -f \
         -x "http://127.0.0.1:${proxy_port}" \
         --connect-timeout 3 \
@@ -81,7 +81,7 @@ check_http_proxy() {
 }
 
 # ===========================================================================
-# Vérifications principales
+# Main checks
 # ===========================================================================
 
 main() {
@@ -89,7 +89,7 @@ main() {
     # where the supervisor loop might remove it while healthcheck is running.
     # Instead, we validate the system ourselves.
     
-    # 1) Le processus VPN doit être vivant (openvpn ou wireguard)
+    # 1) The VPN process must be alive (openvpn or wireguard)
     case "${VPN_TYPE:-openvpn}" in
         wireguard)
             if ! ip link show wg0 >/dev/null 2>&1; then
@@ -105,19 +105,19 @@ main() {
             ;;
     esac
 
-    # 2) Le routage doit passer par tun/tap
+    # 2) Routing must go through tun/tap
     if ! check_openvpn_routing; then
         log_json ERROR "healthcheck" "routing is not active on tunnel interface"
         exit 1
     fi
 
-    # 3) Le DNS local doit fonctionner pour resolver les sites de test
+    # 3) Local DNS must be able to resolve the test sites
     if ! check_dns_local; then
         log_json ERROR "healthcheck" "local DNS resolution failed"
         exit 1
     fi
 
-    # 4) Le proxy doit pouvoir sortir vers un endpoint fiable
+    # 4) The proxy must be able to reach a reliable endpoint
     if ! check_http_proxy; then
         log_json ERROR "healthcheck" "proxy connectivity test failed"
         exit 1
@@ -127,5 +127,5 @@ main() {
     exit 0
 }
 
-# Exécuter le programme principal
+# Run the main program
 main "$@"

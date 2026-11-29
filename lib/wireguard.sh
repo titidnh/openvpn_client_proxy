@@ -2,14 +2,14 @@
 # ============================================================================
 # lib/wireguard.sh - WireGuard client management
 # ============================================================================
-# Corrige C4 : start_wireguard n'etait defini que dans vpn-startup.sh, jamais
-# source par start.sh -> "command not found" et superviseur mort.
-# Parsing robuste : gere "Cle = valeur" ET "Cle=valeur" (sans espaces),
-# AllowedIPs multi-valeurs avec virgules, Endpoint hostname ou IP.
+# Fixes C4: start_wireguard was only defined in vpn-startup.sh, never
+# sourced by start.sh -> "command not found" and dead supervisor.
+# Robust parsing: handles "Key = value" AND "Key=value" (no spaces),
+# multi-value AllowedIPs with commas, Endpoint as hostname or IP.
 # ============================================================================
 
-# Extrait une valeur d'une section WireGuard (gestion des espaces optionnels
-# autour du "="). Emet la valeur brute.
+# Extracts a value from a WireGuard section (handles optional spaces
+# around "="). Prints the raw value.
 # Usage: wg_get_value CONFIG_FILE KEY
 wg_get_value() {
     local conf="$1"
@@ -29,8 +29,8 @@ wg_get_value() {
         }' "$conf"
 }
 
-# Demarre le tunnel WireGuard a partir de $VPN_DIR/wg0.conf.
-# Retourne 0 si l'interface wg0 est montee avec une adresse IP.
+# Starts the WireGuard tunnel from $VPN_DIR/wg0.conf.
+# Returns 0 if the wg0 interface is up with an IP address.
 start_wireguard() {
     local conf="${VPN_DIR}/wg0.conf"
 
@@ -41,12 +41,18 @@ start_wireguard() {
         return 1
     fi
 
+    local perm
+    perm=$(stat -c '%a' "$conf" 2>/dev/null || true)
+    if [ -n "$perm" ] && [ "${perm: -2}" != "00" ]; then
+        log_json WARN "start_wireguard" "wg0.conf is readable by group/others (contains the private key) - run: chmod 600 vpn/wg0.conf" "mode=${perm}"
+    fi
+
     if ! command_exists wg; then
         log_json ERROR "start_wireguard" "wg not installed (wireguard-tools)"
         return 1
     fi
 
-    # Nettoyage d'une interface residuelle
+    # Clean up a residual interface
     if ip link show wg0 >/dev/null 2>&1; then
         log_json INFO "start_wireguard" "removing existing wg0 interface"
         ip link del dev wg0 2>/dev/null || true
@@ -58,7 +64,7 @@ start_wireguard() {
         log_json ERROR "start_wireguard" "no Address in WireGuard config"
         return 1
     fi
-    # Address peut contenir plusieurs adresses separees par des virgules
+    # Address can contain several addresses separated by commas
     local addr
     local first_addr=""
     for addr in ${address//,/ }; do
@@ -90,17 +96,17 @@ start_wireguard() {
     local endpoint_host="${endpoint%:*}"
     local endpoint_port="${endpoint##*:}"
 
-    # Endpoint IPv6 [2001:db8::1]:51820 -> retirer les crochets
+    # Endpoint IPv6 [2001:db8::1]:51820 -> remove the brackets
     if [[ "$endpoint_host" =~ ^\[(.*)\]$ ]]; then
         endpoint_host="${BASH_REMATCH[1]}"
     fi
 
-    # R7 : utiliser l'IP deja resolue pendant le bootstrap (VPN_REMOTE_IPS,
-    # format "ip|port|proto"). start_wireguard est appele APRES setup_iptables
-    # (DROP) : re-resoudre ici echoue en mode DoT (port 53 externe bloque)
-    # et donnerait une IP differente de celle autorisee au pare-feu.
-    # Repli : resolution directe si la liste est vide (demarrage hors
-    # superviseur). Sans resolution : echec explicite (fail-closed).
+    # R7: use the IP already resolved during bootstrap (VPN_REMOTE_IPS,
+    # format "ip|port|proto"). start_wireguard is called AFTER setup_iptables
+    # (DROP): re-resolving here fails in DoT mode (external port 53 blocked)
+    # and would give an IP different from the one allowed by the firewall.
+    # Fallback: direct resolution if the list is empty (start outside the
+    # supervisor). Without resolution: explicit failure (fail-closed).
     local endpoint_ip=""
     local ep
     for ep in ${VPN_REMOTE_IPS:-}; do
@@ -127,7 +133,7 @@ start_wireguard() {
         endpoint_ip="${endpoint_ip%\]}"
     fi
 
-    # Interface - repli wireguard-go si le noyau n'a pas le module wireguard
+    # Interface - wireguard-go fallback if the kernel lacks the wireguard module
     if ! ip link add dev wg0 type wireguard 2>/dev/null; then
         if command_exists wireguard-go && [ ! -e /dev/net/tun -o -c /dev/net/tun ]; then
             log_json WARN "start_wireguard" \
@@ -157,7 +163,7 @@ start_wireguard() {
 
     if [ -n "$peer_pubkey" ]; then
         local wg_peer_args
-        # 3.4 : wg exige [v6]:port pour un littéral IPv6
+        # 3.4: wg requires [v6]:port for an IPv6 literal
         local endpoint_addr="${endpoint_ip}:${endpoint_port}"
         [[ "$endpoint_ip" =~ : ]] && endpoint_addr="[${endpoint_ip}]:${endpoint_port}"
         wg_peer_args="peer ${peer_pubkey} endpoint ${endpoint_addr}"
@@ -166,9 +172,9 @@ start_wireguard() {
         else
             wg_peer_args="$wg_peer_args allowed-ips 0.0.0.0/0,::/0"
         fi
-        # PresharedKey (requise par plusieurs fournisseurs) et
-        # PersistentKeepalive (indispensable derriere NAT, sinon la
-        # supervision par handshake echoue).
+        # PresharedKey (required by several providers) and
+        # PersistentKeepalive (essential behind NAT, otherwise the
+        # handshake-based supervision fails).
         local preshared_key keepalive
         preshared_key=$(wg_get_value "$conf" "PresharedKey")
         if [ -n "$preshared_key" ]; then
@@ -180,7 +186,7 @@ start_wireguard() {
         if [ -n "$keepalive" ]; then
             wg_peer_args="$wg_peer_args persistent-keepalive ${keepalive}"
         else
-            # Derriere NAT, sans keepalive le tunnel meurt en ~2 min.
+            # Behind NAT, without keepalive the tunnel dies in ~2 min.
             wg_peer_args="$wg_peer_args persistent-keepalive 25"
         fi
         # shellcheck disable=SC2086
@@ -191,7 +197,7 @@ start_wireguard() {
         fi
     fi
 
-    # Adresse + MTU
+    # Address + MTU
     ip -4 address add "$first_addr" dev wg0 2>/dev/null || true
 
     local mtu
@@ -206,9 +212,9 @@ start_wireguard() {
         return 1
     fi
 
-    # Routes par defaut : AllowedIPs = 0.0.0.0/0 (avec ou sans virgule,
-    # avec ou sans espace) doit etre reconnu - l'ancien parsing awk '{print $3}'
-    # echouait sur "0.0.0.0/0, ::/0" (C4-5).
+    # Default routes: AllowedIPs = 0.0.0.0/0 (with or without comma,
+    # with or without space) must be recognized - the old awk '{print $3}' parsing
+    # failed on "0.0.0.0/0, ::/0" (C4-5).
     local has_default=0
     local aip
     for aip in ${allowed_ips//,/ }; do
@@ -218,12 +224,12 @@ start_wireguard() {
     done
 
     if [ "$has_default" -eq 1 ]; then
-        # Route vers l'endpoint via la passerelle physique, puis 0.0.0.0/1+128.0.0.0/1
+        # Route to the endpoint via the physical gateway, then 0.0.0.0/1+128.0.0.0/1
         local gw
         local phys
         phys=$(get_physical_iface)
         if [ -n "$phys" ]; then
-            # 3.4 : endpoint v6 -> ip -6 route avec passerelle v6
+            # 3.4: v6 endpoint -> ip -6 route with v6 gateway
             if [[ "$endpoint_ip" =~ : ]]; then
                 gw=$(ip -6 route show dev "$phys" 2>/dev/null | awk '/^default/{print $3; exit}')
                 if [ -n "$gw" ]; then
@@ -241,8 +247,8 @@ start_wireguard() {
             else
                 gw=$(ip -4 route show dev "$phys" 2>/dev/null | awk '/^default/{print $3; exit}')
                 if [ -n "$gw" ]; then
-                    # R7 : route hote vers l'IP RESOLUE de l'endpoint (un
-                    # hostname echouerait et wg0 bouclerait sur lui-meme).
+                    # R7: host route to the RESOLVED IP of the endpoint (a
+                    # hostname would fail and wg0 would loop on itself).
                     if ! ip route replace "$endpoint_ip" via "$gw" dev "$phys" 2>/dev/null; then
                         log_json ERROR "start_wireguard" \
                             "cannot add endpoint host route - aborting (fail-closed)" \
@@ -267,12 +273,12 @@ start_wireguard() {
         log_json INFO "start_wireguard" "AllowedIPs routes via wg0 installed"
     fi
 
-# DNS_FROM_VPN : le protocole WireGuard ne pousse rien - le DNS "fourni
-# par le VPN" est la ligne DNS du wg0.conf (ex. Surfshark :
-# "DNS = 162.252.172.57, 149.154.159.92"). wg_get_value gere "DNS = x"
-# et "DNS=x" ; les valeurs multiples sont separees par des virgules.
-# Le superviseur bascule dnsmasq dessus via apply_vpn_pushed_dns des que
-# le tunnel est sain ; DNS_SERVER_1/2 restent le repli.
+# DNS_FROM_VPN: the WireGuard protocol pushes nothing - the DNS "provided
+# by the VPN" is the DNS line of wg0.conf (e.g. Surfshark:
+# "DNS = 162.252.172.57, 149.154.159.92"). wg_get_value handles "DNS = x"
+# and "DNS=x"; multiple values are separated by commas.
+# The supervisor switches dnsmasq to them via apply_vpn_pushed_dns as soon as
+# the tunnel is healthy; DNS_SERVER_1/2 remain the fallback.
     if [ "${DNS_FROM_VPN:-false}" = "true" ]; then
         local wg_dns wg_entry pushed=""
         wg_dns=$(wg_get_value "$conf" "DNS")
@@ -299,8 +305,8 @@ start_wireguard() {
     return 0
 }
 
-# Verifie que le tunnel WireGuard a eu un handshake recent (< 180 s).
-# Sonde reelle utilisable par le superviseur et le healthcheck (C4-2/C4-3).
+# Checks that the WireGuard tunnel had a recent handshake (< 180 s).
+# Real probe usable by the supervisor and the healthcheck (C4-2/C4-3).
 # Usage: wireguard_handshake_ok [MAX_AGE_SECONDS]
 wireguard_handshake_ok() {
     local max_age="${1:-180}"

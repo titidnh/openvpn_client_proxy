@@ -208,11 +208,10 @@ teardown() {
     local reconfig_calls=0
     reconfigure_dnsmasq_to_unbound() { reconfig_calls=$((reconfig_calls + 1)); }
 
-    # bats exécute le corps avec errexit : un appel nu dont le code de
-    # retour est 1 échouerait le test AVANT l'assertion ci-dessous. La
-    # fonction renvoie volontairement 1 ("aucun serveur utilisable -
-    # on garde les upstreams courants"), on capture donc le code de retour
-    # explicitement.
+    # bats runs the body with errexit: a bare call whose return code is
+    # 1 would fail the test BEFORE the assertion below. The function
+    # deliberately returns 1 ("no usable server - keeping the current
+    # upstreams"), so we capture the return code explicitly.
     local rc=0
     apply_vpn_pushed_dns || rc=$?
     [ "$rc" -eq 1 ]

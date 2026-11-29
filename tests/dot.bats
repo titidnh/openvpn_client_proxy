@@ -28,11 +28,11 @@ setup() {
     source "$(dirname "$BATS_TEST_FILENAME")"/../lib/firewall.sh
     source "$(dirname "$BATS_TEST_FILENAME")"/../lib/dot.sh
     
-    # DOT_HOST_IP_MAP doit être un tableau associatif : c'est init_environment
-    # qui le déclare (declare -gA). Un "export DOT_HOST_IP_MAP=()" créerait un
-    # tableau indexé et casserait dot_ip_map_set/get ("invalid arithmetic
-    # operator"). Les exports ci-dessus persistent via les défauts ":=".
-    init_environment
+    # DOT_HOST_IP_MAP must be an associative array: it is init_environment
+    # that declares it (declare -gA). An "export DOT_HOST_IP_MAP=()" would
+    # create an indexed array and break dot_ip_map_set/get ("invalid
+    # arithmetic operator"). The exports above persist via the ":=" defaults.
+    init_environment 2>/dev/null
 }
 
 teardown() {
@@ -360,12 +360,12 @@ teardown() {
 }
 
 # ============================================================================
-# Test Group 8: parse_dot_servers - repli sur le cache
+# Test Group 8: parse_dot_servers - fallback to the cache
 # ============================================================================
-# Regression (round11 fix) : en mode DoT le port 53 externe est bloque apres
-# le verrouillage ; lors d un redemarrage du superviseur la re-resolution
-# echoue et DoT restait mort ("no valid DoT servers parsed"). Repli sur les
-# IPs deja validees du cache persistant.
+# Regression (round11 fix): in DoT mode the external port 53 is blocked
+# after the lockdown; when the supervisor restarts, re-resolution fails
+# and DoT stayed dead ("no valid DoT servers parsed"). Fallback to the
+# IPs already validated in the persistent cache.
 
 @test "parse_dot_servers falls back to cached IPs when resolution is blocked" {
     local cached_ip="94.140.14.14"
@@ -375,7 +375,7 @@ teardown() {
     : > "$DOT_FORWARD_ADDRS_FILE"
 
     iptables() { return 0; }
-    # Port 53 externe bloque : resolution impossible
+    # External port 53 blocked: resolution impossible
     resolve_hostname_all() { return 1; }
 
     parse_dot_servers 2>/dev/null

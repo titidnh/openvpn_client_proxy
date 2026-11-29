@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # ============================================================================
 # Security regression tests (docs/SECURITY_REVIEW.md : S1 S2 S3 S4 S5 S10 B1).
-# Aucun root ni reseau requis : iptables/ip6tables/ip sont remplaces par des
-# fonctions qui journalisent leurs arguments dans un fichier.
+# No root or network required: iptables/ip6tables/ip are replaced by
+# functions that log their arguments to a file.
 # ============================================================================
 
 bats_require_minimum_version 1.5.0
@@ -35,7 +35,7 @@ setup() {
     source "$REPO/lib/firewall.sh" 2>/dev/null
     init_environment 2>/dev/null
 
-    # Mocks : -C (test d'existence) repond "absente" pour exercer le chemin -A.
+    # Mocks: -C (existence test) answers "absent" to exercise the -A path.
     iptables() {
         echo "iptables $*" >> "$IPT_LOG"
         [ "${1:-}" = "-C" ] && return 1
@@ -47,13 +47,13 @@ setup() {
         return 0
     }
     ip() { return 0; }
-    # IPv6 absent par defaut ; les tests S5 surchargent ces deux fonctions.
+    # IPv6 absent by default; the S5 tests override these two functions.
     ipv6_in_use() { return 1; }
     ip6tables_usable() { return 0; }
 }
 
-# Lignes ACCEPT 53/853 qui ne sont NI vers le loopback NI liees a une
-# interface (-o ...). Doit etre vide apres le kill switch final.
+# ACCEPT lines for 53/853 that are NOT to the loopback AND NOT tied to an
+# interface (-o ...). Must be empty after the final kill switch.
 leaky_dns_rules() {
     grep -E -- '--dport (53|853) .*-j ACCEPT' "$1" |
         grep -vE -- '-d 127\.|-d ::1|-o (lo|tun\+|tap\+|wg\+)' || true
@@ -158,6 +158,12 @@ leaky_dns_rules() {
     grep -q -- '--user "${PROXY_RUN_USER:-vpn}"' "$REPO/scripts/start.sh"
 }
 
+@test "SEC-3: tinyproxy drops privileges" {
+    grep -q '^User tinyproxy$' "$REPO/scripts/start.sh"
+    grep -q '^Group tinyproxy$' "$REPO/scripts/start.sh"
+    run ! grep -q 'PidFile' "$REPO/scripts/start.sh"
+}
+
 # ---------------------------------------------------------------- S4 -------
 
 @test "S4: the fake python prctl capability drop is gone" {
@@ -184,6 +190,22 @@ leaky_dns_rules() {
 
 @test "S5: the supervisor treats a setup_ip6tables failure as fatal" {
     grep -q 'if ! setup_ip6tables; then' "$REPO/lib/supervisor.sh"
+}
+
+@test "SEC-6: selftest reports a leak when direct egress succeeds" {
+    source "$REPO/lib/selftest.sh"
+    get_physical_iface() { echo eth0; }
+    curl() { return 0; }
+    run killswitch_selftest
+    [ "$status" -eq 1 ]
+}
+
+@test "SEC-6: selftest passes when direct egress is blocked" {
+    source "$REPO/lib/selftest.sh"
+    get_physical_iface() { echo eth0; }
+    curl() { return 28; }
+    run killswitch_selftest
+    [ "$status" -eq 0 ]
 }
 
 # ---------------------------------------------------------------- S10 ------
@@ -235,6 +257,26 @@ leaky_dns_rules() {
     grep -qE 'ip route replace "\$endpoint_ip"' "$REPO/lib/wireguard.sh"
 }
 
+@test "WG: warns when wg0.conf is readable by group/others" {
+    export VPN_DIR="$BATS_TEST_TMPDIR"
+    source "$REPO/lib/wireguard.sh" 2>/dev/null
+    printf '[Interface]\n' > "$VPN_DIR/wg0.conf"
+    chmod 644 "$VPN_DIR/wg0.conf"
+    command_exists() { return 1; }
+    run start_wireguard
+    [[ "$output" == *"readable by group/others"* ]]
+}
+
+@test "WG: no warning when wg0.conf is 600" {
+    export VPN_DIR="$BATS_TEST_TMPDIR"
+    source "$REPO/lib/wireguard.sh" 2>/dev/null
+    printf '[Interface]\n' > "$VPN_DIR/wg0.conf"
+    chmod 600 "$VPN_DIR/wg0.conf"
+    command_exists() { return 1; }
+    run start_wireguard
+    [[ "$output" != *"readable by group/others"* ]]
+}
+
 @test "S10: validate_environment rejects an invalid DNS_BYPASS_VPN" {
     export DNS_BYPASS_VPN="maybe"
     run validate_environment
@@ -245,9 +287,9 @@ leaky_dns_rules() {
 }
 
 # ---------------------------------------------------------------------------
-# DNS Blocklist : le fragment compile doit etre charge quel que soit le mode
-# (DoT on/off x DNSSEC on/off). Regression : le blocage ne doit jamais
-# dependre de ces options.
+# DNS Blocklist: the compiled fragment must be loaded regardless of the mode
+# (DoT on/off x DNSSEC on/off). Regression: blocking must never
+# depend on these options.
 # ---------------------------------------------------------------------------
 
 @test "blocklist fragment is loaded by dnsmasq in classic mode (DoT off, DNSSEC irrelevant)" {
@@ -280,11 +322,11 @@ leaky_dns_rules() {
     printf 'local-zone: "ads.example." always_nxdomain\n' > "$DNS_BLOCKLIST_COMPILED_UNBOUND"
     printf '        forward-addr: 94.140.14.49@853#dns.adguard-dns.com\n' > "$DOT_FORWARD_ADDRS_FILE"
 
-    # Pas de reseau : la resolution des hotes DoT est neutralisee.
+    # No network: DoT host resolution is neutralized.
     parse_dot_servers() { return 0; }
-    # unbound est "present", unbound-checkconf "absent" (chemin ecriture seule).
+    # unbound is "present", unbound-checkconf "absent" (write-only path).
     command_exists() { [ "$1" = "unbound" ] && return 0; return 1; }
-    # Side effects systeme neutralises : le test ne doit pas exiger le root.
+    # System side effects neutralized: the test must not require root.
     mkdir() { return 0; }
     chown() { return 0; }
     unbound-anchor() { return 0; }
@@ -299,10 +341,10 @@ leaky_dns_rules() {
 }
 
 # ------------------------------------------------------------- Metrics ------
-# L'endpoint Prometheus doit rester injoignable du reseau tant que
-# METRICS_BIND n'est pas explicitement ouvert (opt-in) - cf. README
-# "Prometheus Metrics". METRICS_PORT doit etre honore partout (listener,
-# regles OUTPUT loopback, regle INPUT opt-in).
+# The Prometheus endpoint must stay unreachable from the network as long as
+# METRICS_BIND is not explicitly opened (opt-in) - cf. README
+# "Prometheus Metrics". METRICS_PORT must be honored everywhere (listener,
+# loopback OUTPUT rules, opt-in INPUT rule).
 
 @test "metrics INPUT stays closed with the default loopback bind" {
     export ENABLE_METRICS="true"
@@ -316,19 +358,19 @@ leaky_dns_rules() {
     export METRICS_BIND="0.0.0.0"
     export METRICS_PORT="9200"
     setup_iptables 2>/dev/null
-    # Regle INPUT ouverte uniquement pour le port configure
+    # INPUT rule opened only for the configured port
     grep -q -- '-A INPUT -p tcp --dport 9200 -j ACCEPT' "$IPT_LOG"
     run ! grep -q -- '--dport 9100 ' "$IPT_LOG"
-    # La regle OUTPUT loopback suit aussi METRICS_PORT
+    # The loopback OUTPUT rule also follows METRICS_PORT
     grep -q -- '-A OUTPUT -p tcp -d 127.0.0.1 --dport 9200 -j ACCEPT' "$IPT_LOG"
 }
 
-# Regression : le handler doit consommer la requete HTTP avant de repondre.
-# Un handler qui repond sans lire laisse socat fermer le socket avec des
-# donnees non lues -> RST -> "read(...): Connection reset by peer" en boucle
-# dans docker logs a chaque scrape.
+# Regression: the handler must consume the HTTP request before answering.
+# A handler that answers without reading leaves socat closing the socket
+# with unread data -> RST -> "read(...): Connection reset by peer" in a loop
+# in docker logs at every scrape.
 @test "metrics handler drains the HTTP request before answering (no socat RST noise)" {
-    # Reconstruit le handler genere par scripts/start.sh (heredoc HANDLER)
+    # Rebuilds the handler generated by scripts/start.sh (HANDLER heredoc)
     awk "/^ *cat <<'HANDLER'\$/{flag=1;next} /^HANDLER\$/{flag=0} flag" \
         "$REPO/scripts/start.sh" > "$BATS_TEST_TMPDIR/handler.body"
     [ -s "$BATS_TEST_TMPDIR/handler.body" ]
@@ -345,8 +387,8 @@ leaky_dns_rules() {
         cat "$BATS_TEST_TMPDIR/handler.body"
     } > "$BATS_TEST_TMPDIR/handler.sh"
 
-    # Requete HTTP complete : les en-tetes doivent etre consommes puis la
-    # reponse emise (HTTP 200 + payload Prometheus).
+    # Complete HTTP request: the headers must be consumed, then the
+    # response sent (HTTP 200 + Prometheus payload).
     printf 'GET /metrics HTTP/1.1\r\nHost: 127.0.0.1\r\nUser-Agent: test\r\n\r\n' \
         > "$BATS_TEST_TMPDIR/req"
 
@@ -357,7 +399,7 @@ leaky_dns_rules() {
     grep -qx 'vpn_restart_total 2' <<< "$output"
     grep -q 'Content-Length: ' <<< "$output"
 
-    # Client muet (EOF immediat) : reponse quand meme, pas de blocage.
+    # Silent client (immediate EOF): still answers, no blocking.
     run sh "$BATS_TEST_TMPDIR/handler.sh" < /dev/null
     [ "$status" -eq 0 ]
     grep -q 'HTTP/1.1 200 OK' <<< "$output"
@@ -368,8 +410,8 @@ leaky_dns_rules() {
 # ============================================================================
 
 @test "runtime-generated configs live outside /etc (read-only rootfs support)" {
-    # Avec un rootfs en lecture seule, AUCUNE valeur par défaut ne doit
-    # générer un write dans /etc : configs dnsmasq / unbound / privoxy.
+    # With a read-only rootfs, NO default value must
+    # generate a write in /etc: dnsmasq / unbound / privoxy configs.
     unset DNSMASQ_CONF PRIVOXY_CONF UNBOUND_CONF PRIVOXY_SOURCE_CONF
     init_environment >/dev/null 2>&1
 
@@ -380,27 +422,27 @@ leaky_dns_rules() {
 }
 
 @test "image normalizes /etc/privoxy permissions at build time (read-only rootfs)" {
-    # Regression guard: le paquet Alpine privoxy livre /etc/privoxy en 0770
-    # root:root (fichiers 0660) - apres le drop de privileges de privoxy
-    # (--user vpn) ni le repertoire ni les actionsfiles/filterfiles ne sont
-    # lisibles ("can't load re_filterfile: Permission denied"). En read-only
-    # le runtime ne peut plus rattraper au chmod : le Dockerfile doit
-    # normaliser les permissions au BUILD.
+    # Regression guard: the Alpine privoxy package ships /etc/privoxy as 0770
+    # root:root (files 0660) - after the privoxy privilege drop
+    # (--user vpn) neither the directory nor the actionsfiles/filterfiles are
+    # readable ("can't load re_filterfile: Permission denied"). In read-only
+    # the runtime can no longer catch up with chmod: the Dockerfile must
+    # normalize the permissions at BUILD time.
     local df="$REPO/Dockerfile"
     [ -f "$df" ]
 
-    # Le répertoire /etc/privoxy (+ templates) doit être traversable.
+    # The /etc/privoxy directory (+ templates) must be traversable.
     grep -q -- "chmod 0755 /etc/privoxy /etc/privoxy/templates" "$df"
-    # Les 5 fichiers de config référencés par privoxy.config doivent être
-    # lisibles par le user de privoxy après le drop.
+    # The 5 config files referenced by privoxy.config must be
+    # readable by the privoxy user after the drop.
     for f in privoxy.config default.action user.action default.filter user.filter; do
         grep -q -- "/etc/privoxy/$f" "$df" \
-            || fail "Dockerfile: /etc/privoxy/$f non pris en charge par le chmod build"
+            || fail "Dockerfile: /etc/privoxy/$f not covered by the build chmod"
     done
-    # templates/ : les pages d'erreur/blocage sont lues par le user vpn.
+    # templates/: the error/block pages are read by the vpn user.
     grep -q -- "-exec chmod 0644" "$df"
-    # La config doit pointer explicitement vers templates/ (la config runtime
-    # vit dans /run : un chemin relatif résoudrait vers /run/templates).
+    # The config must point explicitly to templates/ (the runtime config
+    # lives in /run: a relative path would resolve to /run/templates).
     grep -q -- "^templdir /etc/privoxy/templates$" "$REPO/config/privoxy/privoxy.config"
 }
 
@@ -417,19 +459,19 @@ leaky_dns_rules() {
     run configure_privoxy_auth
     [ "$status" -eq 0 ]
 
-    # La config runtime est générée depuis la source (1er démarrage)...
+    # The runtime config is generated from the source (1st start)...
     [ -f "$PRIVOXY_CONF" ]
     grep -q '^listen-address 127.0.0.1:3129$' "$PRIVOXY_CONF"
     grep -q '^actionsfile /etc/privoxy/default.action$' "$PRIVOXY_CONF"
-    # ...et la source est intacte : jamais de sed -i dans /etc.
+    # ...and the source is intact: never any sed -i in /etc.
     grep -q '^listen-address 0.0.0.0:3128$' "$src"
 
-    # Redémarrage superviseur : re-sed idempotent, pas de duplication.
+    # Supervisor restart: idempotent re-sed, no duplication.
     run configure_privoxy_auth
     [ "$status" -eq 0 ]
     [ "$(grep -c '^listen-address' "$PRIVOXY_CONF")" -eq 1 ]
 
-    # Sans auth : listen-address publique sur PROXY_PORT.
+    # Without auth: public listen-address on PROXY_PORT.
     unset PROXY_USER PROXY_PASS
     rm -f "$PRIVOXY_CONF"
     run configure_privoxy_auth
@@ -438,13 +480,13 @@ leaky_dns_rules() {
 }
 
 @test "image and CI build for linux/arm/v7 (ARM32v7, older Raspberry Pi)" {
-    # Regression guard ARM32v7 (roadmap "ARM32v7 support") : la CI doit
-    # construire linux/arm/v7, le Makefile doit rester aligne (build-multiarch
-    # + mapping uname -m des Pi 32 bits) et le Dockerfile doit fournir les
-    # empreintes SHA256 des archives arm. NetBird ne publie pas d'asset "arm"
-    # pour le binaire principal : le Dockerfile doit selectionner l'asset
-    # linux_armv6 (GOARM=6, natif sur tout CPU armv7) sans affaiblir le
-    # fail-closed sur les architectures non prises en charge.
+    # Regression guard ARM32v7 (roadmap "ARM32v7 support"): the CI must
+    # build linux/arm/v7, the Makefile must stay aligned (build-multiarch
+    # + uname -m mapping of the 32-bit Pis) and the Dockerfile must provide
+    # the SHA256 fingerprints of the arm archives. NetBird does not publish
+    # an "arm" asset for the main binary: the Dockerfile must select the
+    # linux_armv6 asset (GOARM=6, native on any armv7 CPU) without weakening
+    # the fail-closed on unsupported architectures.
     local df="$REPO/Dockerfile"
     local wf="$REPO/.github/workflows/docker-publish.yml"
     local mk="$REPO/Makefile"
@@ -452,19 +494,19 @@ leaky_dns_rules() {
     [ -f "$wf" ]
     [ -f "$mk" ]
 
-    # CI : les trois plateformes construites et publiees.
+    # CI: the three platforms built and published.
     grep -q -- "platforms: linux/amd64,linux/arm64,linux/arm/v7" "$wf"
-    # Makefile : build-multiarch aligne + mapping armv6l/armv7l -> arm.
+    # Makefile: build-multiarch aligned + armv6l/armv7l -> arm mapping.
     grep -q -- "--platform linux/amd64,linux/arm64,linux/arm/v7" "$mk"
     grep -qF -- "s/armv[67]l/arm/" "$mk"
 
-    # Tailscale : archive "arm" epinglee et verifiee (fail-closed conserve).
+    # Tailscale: "arm" archive pinned and verified (fail-closed kept).
     grep -qF -- "ARG TAILSCALE_SHA256_ARM=" "$df"
     grep -qF -- 'arm)   SHA="${TAILSCALE_SHA256_ARM}" ;;' "$df"
-    # NetBird : empreinte de l'asset linux_armv6 + selection via NB_ASSET_ARCH.
+    # NetBird: fingerprint of the linux_armv6 asset + selection via NB_ASSET_ARCH.
     grep -qF -- "ARG NETBIRD_SHA256_ARM=" "$df"
     grep -qF -- 'arm)   SHA="${NETBIRD_SHA256_ARM}";   NB_ASSET_ARCH="armv6" ;;' "$df"
     grep -qF -- 'netbird_${NETBIRD_VERSION}_linux_${NB_ASSET_ARCH}.tar.gz' "$df"
-    # Fail-closed : une TARGETARCH sans empreinte doit toujours avorter.
+    # Fail-closed: a TARGETARCH without a fingerprint must always abort.
     [ "$(grep -c -- "Unsupported TARGETARCH" "$df")" -eq 2 ]
 }

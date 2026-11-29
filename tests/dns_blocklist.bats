@@ -19,12 +19,14 @@ setup() {
     export ENABLE_DNS_BLOCKLIST=true
     export DNS_BLOCKLIST_URLS=""
     export DNS_BLOCKLIST_ALLOWLIST=""
+    export LIB_DIR="$(cd "$(dirname "$BATS_TEST_FILENAME")/../lib" && pwd)"
     
     # Create directories
     mkdir -p "$DNS_BLOCKLIST_RAW_DIR" "$(dirname "$DNS_BLOCKLIST_COMPILED_UNBOUND")"
     
     # Source required libraries
     source "$(dirname "$BATS_TEST_FILENAME")"/../lib/common.sh
+    init_environment 2>/dev/null
     source "$(dirname "$BATS_TEST_FILENAME")"/../lib/dns_blocklist.sh
 }
 
@@ -33,9 +35,9 @@ teardown() {
     rm -rf "$TEST_TMP"
 }
 
-# La compilation refuse les listes de moins de 100 domaines (garde-fou
-# anti "liste quasi-vide qui casse la résolution DNS", cf. lib/dns_blocklist.sh)
-# : chaque test de compilation amène donc son propre remplissage.
+# Compilation refuses lists of fewer than 100 domains (guard against a
+# "near-empty list that breaks DNS resolution", cf. lib/dns_blocklist.sh):
+# each compilation test therefore brings its own filler.
 fill_domains() {
     local i
     for ((i = 1; i <= $1; i++)); do
@@ -77,8 +79,8 @@ fill_domains() {
     export DNS_BLOCKLIST_MIN_AGE=3600
     
     # Simulate cached state (30 min old, less than MIN_AGE=1h)
-    # NB : l'ancien "999999999" datait de 2001 - le cache paraissait
-    # périmé et la fonction tentait un vrai téléchargement.
+    # NB: the old "999999999" dated from 2001 - the cache looked
+    # stale and the function attempted a real download.
     echo $(( $(date +%s) - 1800 )) > "$DNS_BLOCKLIST_STATE_FILE"
     
     run download_blocklists
@@ -101,7 +103,7 @@ fill_domains() {
 @test "compile_blocklists parses hosts format correctly" {
     export ENABLE_DNS_BLOCKLIST=true
     
-    # Create a sample hosts file (filler pour dépasser le seuil de 100 domaines)
+    # Create a sample hosts file (filler to exceed the 100-domain threshold)
     { fill_domains 100
       cat << 'EOF'
 127.0.0.1 ads.example.com
@@ -123,7 +125,7 @@ EOF
 @test "compile_blocklists parses adblock format correctly" {
     export ENABLE_DNS_BLOCKLIST=true
     
-    # Create an adblock format file (filler pour dépasser le seuil)
+    # Create an adblock format file (filler to exceed the threshold)
     { fill_domains 100
       cat << 'EOF'
 ||ads.doubleclick.net^
@@ -144,7 +146,7 @@ EOF
 @test "compile_blocklists parses raw domain list format" {
     export ENABLE_DNS_BLOCKLIST=true
     
-    # Create raw domain list (filler pour dépasser le seuil)
+    # Create raw domain list (filler to exceed the threshold)
     { fill_domains 100
       cat << 'EOF'
 ads.example.com
@@ -166,7 +168,7 @@ EOF
     export ENABLE_DNS_BLOCKLIST=true
     export DNS_BLOCKLIST_ALLOWLIST="trusted.example.com,cdn.trusted.org"
     
-    # Mix of domains, some in allowlist (filler pour dépasser le seuil)
+    # Mix of domains, some in allowlist (filler to exceed the threshold)
     { fill_domains 100
       cat << 'EOF'
 ads.example.com
@@ -218,9 +220,9 @@ EOF
 # ============================================================================
 
 @test "blocklist environment variables are initialized in common.sh" {
-    # Vérifie les valeurs par défaut dans un sous-shell propre : le setup de
-    # ce fichier exporte ses propres valeurs de test, les défauts ne sont
-    # donc observables qu'après `env -u ...` dans un bash frais.
+    # Check the default values in a clean subshell: this file's setup
+    # exports its own test values, so the defaults are only observable
+    # after `env -u ...` in a fresh bash.
     local lib
     lib="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/lib/common.sh"
     run env -u ENABLE_DNS_BLOCKLIST -u DNS_BLOCKLIST_URLS \
@@ -248,7 +250,7 @@ EOF
 @test "compile_blocklists handles mixed formats in single file" {
     export ENABLE_DNS_BLOCKLIST=true
     
-    # Mix all three formats in one file (filler pour dépasser le seuil)
+    # Mix all three formats in one file (filler to exceed the threshold)
     { fill_domains 100
       cat << 'EOF'
 127.0.0.1 ads.example.com
@@ -272,7 +274,7 @@ EOF
 @test "compile_blocklists normalizes domain case to lowercase" {
     export ENABLE_DNS_BLOCKLIST=true
     
-    # Mixed-case domains + filler pour dépasser le seuil de 100
+    # Mixed-case domains + filler to exceed the 100 threshold
     { fill_domains 100
       cat << 'EOF'
 127.0.0.1 ADS.EXAMPLE.COM
@@ -293,7 +295,7 @@ EOF
 @test "compile_blocklists deduplicates domains" {
     export ENABLE_DNS_BLOCKLIST=true
     
-    # Repeat same domain multiple times (+ filler pour dépasser le seuil)
+    # Repeat same domain multiple times (+ filler to exceed the threshold)
     { fill_domains 100
       cat << 'EOF'
 127.0.0.1 ads.example.com
@@ -315,7 +317,7 @@ EOF
 @test "compile_blocklists excludes invalid domains" {
     export ENABLE_DNS_BLOCKLIST=true
     
-    # Invalid entries + filler pour dépasser le seuil de 100
+    # Invalid entries + filler to exceed the 100 threshold
     { fill_domains 100
       cat << 'EOF'
 127.0.0.1 ads.example.com
@@ -336,14 +338,14 @@ EOF
 
 # ============================================================================
 # Test Group 4: compile_blocklists() - dnsmasq format & per-list logging
-# (cf. format dnsmasq "local=/domaine/" des listes hagezi, et logs du
-# nombre de règles chargées par liste)
+# (cf. dnsmasq "local=/domain/" format of the hagezi lists, and logs of
+# the number of rules loaded per list)
 # ============================================================================
 
 @test "compile_blocklists parses dnsmasq local= format correctly" {
     export ENABLE_DNS_BLOCKLIST=true
 
-    # dnsmasq include format (filler pour dépasser le seuil de 100)
+    # dnsmasq include format (filler to exceed the 100 threshold)
     { fill_domains 100
       cat << 'INNER_EOF'
 local=/ads.example.com/
@@ -364,7 +366,7 @@ INNER_EOF
 @test "compile_blocklists logs rule count per list with source URL" {
     export ENABLE_DNS_BLOCKLIST=true
 
-    # Deux listes + manifests .url écrits par download_blocklists
+    # Two lists + .url manifests written by download_blocklists
     { fill_domains 100
       echo "127.0.0.1 ads.example.com"
     } > "$DNS_BLOCKLIST_RAW_DIR/list_1.txt"
@@ -378,17 +380,17 @@ INNER_EOF
     run compile_blocklists
     [ "$status" -eq 0 ]
 
-    # Un log INFO par liste, avec l'URL source et le nombre de règles
-    echo "$output" | grep -q '"msg":"règles chargées depuis la liste".*"liste": "https://example.com/hosts.txt".*"regles": "101"'
-    echo "$output" | grep -q '"msg":"règles chargées depuis la liste".*"liste": "https://example.com/dnsmasq.txt".*"regles": "101"'
-    # Total final avec le décompte avant dédoublonnage
-    echo "$output" | grep -q '"msg":"blocklist compilée".*"regles_extraites": "202"'
+    # One INFO log per list, with the source URL and the rule count
+    echo "$output" | grep -q '"msg":"rules loaded from the list".*"list": "https://example.com/hosts.txt".*"rules": "101"'
+    echo "$output" | grep -q '"msg":"rules loaded from the list".*"list": "https://example.com/dnsmasq.txt".*"rules": "101"'
+    # Final total with the count before deduplication
+    echo "$output" | grep -q '"msg":"blocklist compiled".*"rules_extracted": "202"'
 }
 
 @test "compile_blocklists warns when a list yields no rules" {
     export ENABLE_DNS_BLOCKLIST=true
 
-    # Une liste valide + une liste dans un format non reconnu
+    # One valid list + one list in an unrecognized format
     { fill_domains 150
     } > "$DNS_BLOCKLIST_RAW_DIR/list_1.txt"
     echo "https://example.com/hosts.txt" > "$DNS_BLOCKLIST_RAW_DIR/list_1.url"
@@ -400,21 +402,21 @@ INNER_EOF
     run compile_blocklists
     [ "$status" -eq 0 ]
 
-    # La liste muette est signalée en WARN avec 0 règle
-    echo "$output" | grep -q '"level":"WARN".*"liste": "https://example.com/unknown.txt".*"regles": "0"'
-    # La liste valide reste en INFO
-    echo "$output" | grep -q '"msg":"règles chargées depuis la liste".*"liste": "https://example.com/hosts.txt"'
+    # The silent list is reported in WARN with 0 rules
+    echo "$output" | grep -q '"level":"WARN".*"list": "https://example.com/unknown.txt".*"rules": "0"'
+    # The valid list stays in INFO
+    echo "$output" | grep -q '"msg":"rules loaded from the list".*"list": "https://example.com/hosts.txt"'
 }
 
 @test "compile_blocklists falls back to filename when url manifest is missing" {
     export ENABLE_DNS_BLOCKLIST=true
 
-    # Cache issu d'une version sans manifest .url : le log nomme le fichier
+    # Cache from a version without a .url manifest: the log names the file
     { fill_domains 150
     } > "$DNS_BLOCKLIST_RAW_DIR/list_1.txt"
 
     run compile_blocklists
     [ "$status" -eq 0 ]
 
-    echo "$output" | grep -q '"liste": "list_1.txt".*"regles": "150"'
+    echo "$output" | grep -q '"list": "list_1.txt".*"rules": "150"'
 }

@@ -64,8 +64,8 @@ EOF
         echo "conf-file=${DNS_BLOCKLIST_COMPILED_DNSMASQ}" >> "$DNSMASQ_CONF"
 
         log_json INFO "configure_dnsmasq" \
-            "blocage DNS pub/tracking actif" \
-            "fichier=${DNS_BLOCKLIST_COMPILED_DNSMASQ}"
+            "ad/tracking DNS blocking active" \
+            "file=${DNS_BLOCKLIST_COMPILED_DNSMASQ}"
     fi
 }
 
@@ -125,10 +125,9 @@ start_dnsmasq_classic() {
         local dns_ok=0
 
         if command_exists timeout; then
-            # S10 : l'IP est passee en argument ($1), jamais interpolee dans
-            # le code execute par bash -c (injection). La sonde /dev/udp a ete
-            # retiree : UDP n'a pas de poignee de main, elle reussissait
-            # toujours (B6).
+            # S10: the IP is passed as an argument ($1), never interpolated into
+            # the code executed by bash -c (injection). The /dev/udp probe was
+            # removed: UDP has no handshake, it always succeeded (B6).
             if timeout 3 bash -c 'echo > "/dev/tcp/$1/53"' _ "${DNS_SERVER_1}" 2>/dev/null; then
                 dns_ok=1
             fi
@@ -193,11 +192,11 @@ reconfigure_dnsmasq_to_unbound() {
     start_dnsmasq
 }
 
-# DNS_FROM_VPN : bascule dnsmasq vers les serveurs DNS poussés par le VPN
-# (fichier rempli par scripts/vpn-dns-up.sh pour OpenVPN, ou par
-# lib/wireguard.sh depuis la ligne DNS du wg0.conf). Idempotent : dnsmasq
-# n'est redémarré que si les upstreams changent réellement.
-# Appelée par le superviseur une fois le tunnel actif (vpn_tunnel_ready).
+# DNS_FROM_VPN: switch dnsmasq to the DNS servers pushed by the VPN
+# (file filled by scripts/vpn-dns-up.sh for OpenVPN, or by
+# lib/wireguard.sh from the DNS line of wg0.conf). Idempotent: dnsmasq
+# is only restarted if the upstreams actually change.
+# Called by the supervisor once the tunnel is up (vpn_tunnel_ready).
 # Usage: apply_vpn_pushed_dns
 apply_vpn_pushed_dns() {
     [ "${DNS_FROM_VPN:-false}" = "true" ] || return 0
@@ -209,8 +208,8 @@ apply_vpn_pushed_dns() {
     while IFS= read -r line; do
         line="${line//[[:space:]]/}"
         [ -n "$line" ] || continue
-        # Validation minimale : IPv4 pointée ou IPv6 (contient ':'). Une
-        # valeur parasite ne doit jamais finir dans un server= de dnsmasq.
+        # Minimal validation: dotted IPv4 or IPv6 (contains ':'). A stray
+        # value must never end up in a dnsmasq server= directive.
         [[ "$line" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "$line" == *:* ]] || continue
         count=$((count + 1))
         if [ "$count" -eq 1 ]; then
@@ -227,10 +226,10 @@ apply_vpn_pushed_dns() {
             "pushed DNS file has no usable server - keeping current upstreams"
         return 1
     fi
-    # Un seul DNS poussé : DNS_SERVER_2 (repli bootstrap) reste secondaire.
+    # A single pushed DNS: DNS_SERVER_2 (bootstrap fallback) remains secondary.
     new2="${new2:-${DNS_SERVER_2:-}}"
 
-    # Idempotence : rien à refaire si les upstreams sont déjà en place.
+    # Idempotence: nothing to do if the upstreams are already in place.
     if [ "${DNS_SERVER_1:-}" = "$new1" ] && [ "${DNS_SERVER_2:-}" = "$new2" ]; then
         return 0
     fi
@@ -243,9 +242,9 @@ apply_vpn_pushed_dns() {
     export DNS_SERVER_1="$new1"
     export DNS_SERVER_2="$new2"
 
-    # Réutilise le redémarrage propre existant (kill + start_dnsmasq ->
-    # configure_dnsmasq régénère le conf-file depuis DNS_SERVER_1/2). Le DoT
-    # est garanti désactivé ici : validate_environment rejette
-    # DNS_FROM_VPN=true combiné à ENABLE_DOT=true.
+    # Reuses the existing clean restart (kill + start_dnsmasq ->
+    # configure_dnsmasq regenerates the conf-file from DNS_SERVER_1/2). DoT
+    # is guaranteed disabled here: validate_environment rejects
+    # DNS_FROM_VPN=true combined with ENABLE_DOT=true.
     reconfigure_dnsmasq_to_unbound
 }

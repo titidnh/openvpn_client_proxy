@@ -1,103 +1,102 @@
 # ===========================================================================
-# Makefile pour openvpn_client_proxy
+# Makefile for openvpn_client_proxy
 # 
-# Ce fichier fournit des commandes utiles pour construire, tester et gérer
-# le projet.
+# This file provides useful commands to build, test and manage the project.
 # 
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT
-# Version: 3.1.0
+# Author: Vibe Code (2026 improvement)
+# License: MIT
+# Version: 3.2.0
 # 
-# Utilisation:
-#   make build          - Construire l'image Docker
-#   make build-no-cache - Construire sans cache
-#   make up             - Démarrer les services avec docker compose
-#   make down           - Arrêter les services
-#   make logs           - Afficher les logs
-#   make shell          - Ouvrir un shell dans le conteneur
-#   make test           - Exécuter les tests
-#   make clean          - Nettoyer les fichiers temporaires
-#   make lint           - Vérifier la qualité du code
+# Usage:
+#   make build          - Build the Docker image
+#   make build-no-cache - Build without cache
+#   make up             - Start the services with docker compose
+#   make down           - Stop the services
+#   make logs           - Show the logs
+#   make shell          - Open a shell in the container
+#   make test           - Run the tests
+#   make clean          - Clean up temporary files
+#   make lint           - Check code quality
 # ===========================================================================
 
 # ===========================================================================
 # Configuration
 # ===========================================================================
 
-# Nom de l'image
+# Image name
 IMAGE_NAME ?= openvpn-client-proxy
 IMAGE_TAG ?= latest
 
-# Fichier docker-compose
+# docker-compose file
 COMPOSE_FILE ?= docker-compose.yml
 
-# Architecture cible (par défaut: architecture de l'hôte)
+# Target architecture (default: host architecture)
 TARGETARCH ?= $(shell uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/;s/armv[67]l/arm/')
 
-# Version de Tailscale (vide = version figée dans le Dockerfilele)
+# Tailscale version (empty = version pinned in the Dockerfile)
 TAILSCALE_VERSION ?=
 
 # ===========================================================================
-# Cibles principales
+# Main targets
 # ===========================================================================
 
 .PHONY: help
 help:
-	@echo "Commandes disponibles pour openvpn_client_proxy:"
+	@echo "Available commands for openvpn_client_proxy:"
 	@echo ""
-	@echo "Construction:"
-	@echo "  make build              - Construire l'image Docker"
-	@echo "  make build-no-cache     - Construire sans cache"
-	@echo "  make build-multiarch    - Construire pour plusieurs architectures"
+	@echo "Build:"
+	@echo "  make build              - Build the Docker image"
+	@echo "  make build-no-cache     - Build without cache"
+	@echo "  make build-multiarch    - Build for multiple architectures"
 	@echo ""
 	@echo "Docker Compose:"
-	@echo "  make up                 - Démarrer les services"
-	@echo "  make up-d               - Démarrer en arrière-plan"
-	@echo "  make down               - Arrêter les services"
-	@echo "  make restart            - Redémarrer les services"
-	@echo "  make logs               - Afficher les logs"
-	@echo "  make logs-f             - Suivre les logs"
-	@echo "  make ps                 - Lister les conteneurs en cours"
-	@echo "  make shell              - Ouvrir un shell dans le conteneur"
+	@echo "  make up                 - Start the services"
+	@echo "  make up-d               - Start in the background"
+	@echo "  make down               - Stop the services"
+	@echo "  make restart            - Restart the services"
+	@echo "  make logs               - Show the logs"
+	@echo "  make logs-f             - Follow the logs"
+	@echo "  make ps                 - List running containers"
+	@echo "  make shell              - Open a shell in the container"
 	@echo ""
-	@echo "Test et validation:"
-	@echo "  make test               - Exécuter les tests"
-	@echo "  make lint               - Vérifier la qualité du code"
-	@echo "  make validate-docker    - Valider le Dockerfile"
-	@echo "  make validate-compose   - Valider docker-compose.yml"
+	@echo "Test and validation:"
+	@echo "  make test               - Run the tests"
+	@echo "  make lint               - Check code quality"
+	@echo "  make validate-docker    - Validate the Dockerfile"
+	@echo "  make validate-compose   - Validate docker-compose.yml"
 	@echo ""
-	@echo "Nettoyage:"
-	@echo "  make clean              - Nettoyer les fichiers temporaires"
-	@echo "  make clean-all          - Nettoyer complètement (images, volumes)"
+	@echo "Cleanup:"
+	@echo "  make clean              - Clean up temporary files"
+	@echo "  make clean-all          - Full cleanup (images, volumes)"
 	@echo ""
-	@echo "Utilitaires:"
-	@echo "  make version            - Afficher la version"
-	@echo "  make info               - Afficher les informations système"
+	@echo "Utilities:"
+	@echo "  make version            - Show the version"
+	@echo "  make info               - Show system information"
 
 .PHONY: version
 version:
-	@echo "openvpn_client_proxy v3.1.0"
-	@echo "Auteur: titidnh"
-	@echo "Amélioration: Vibe Code (2026)"
-	@echo "Licence: MIT"
+	@echo "openvpn_client_proxy v3.2.0"
+	@echo "Author: titidnh"
+	@echo "Improvement: Vibe Code (2026)"
+	@echo "License: MIT"
 
 .PHONY: info
 info:
-	@echo "Informations système:"
+	@echo "System information:"
 	@echo "  Architecture: $(shell uname -m)"
-	@echo "  Système: $(shell uname -srm)"
-	@echo "  Docker: $(shell docker --version 2>/dev/null || echo "non installé")"
-	@echo "  Docker Compose: $(shell docker compose version 2>/dev/null || echo "non installé")"
+	@echo "  System: $(shell uname -srm)"
+	@echo "  Docker: $(shell docker --version 2>/dev/null || echo "not installed")"
+	@echo "  Docker Compose: $(shell docker compose version 2>/dev/null || echo "not installed")"
 
 # ===========================================================================
-# Construction Docker
+# Docker build
 # ===========================================================================
 
 .PHONY: build
 build:
-	@echo "Construction de l'image Docker: $(IMAGE_NAME):$(IMAGE_TAG)"
+	@echo "Building Docker image: $(IMAGE_NAME):$(IMAGE_TAG)"
 	@echo "Architecture: $(TARGETARCH)"
-	@echo "Version Tailscale: $(TAILSCALE_VERSION)"
+	@echo "Tailscale version: $(TAILSCALE_VERSION)"
 	docker build \
 		--tag $(IMAGE_NAME):$(IMAGE_TAG) \
 		--build-arg TARGETARCH=$(TARGETARCH) \
@@ -106,7 +105,7 @@ build:
 
 .PHONY: build-no-cache
 build-no-cache:
-	@echo "Construction sans cache..."
+	@echo "Building without cache..."
 	docker build \
 		--no-cache \
 		--tag $(IMAGE_NAME):$(IMAGE_TAG) \
@@ -116,11 +115,11 @@ build-no-cache:
 
 .PHONY: build-multiarch
 build-multiarch:
-	@echo "Construction multi-architecture..."
+	@echo "Multi-architecture build..."
 	docker buildx build \
 		--platform linux/amd64,linux/arm64,linux/arm/v7 \
 		--tag $(IMAGE_NAME):$(IMAGE_TAG) \
-		--tag $(IMAGE_NAME):3.1.0 \
+		--tag $(IMAGE_NAME):3.2.0 \
 		--push \
 		--build-arg TARGETARCH=amd64 \
 		$(if $(TAILSCALE_VERSION),--build-arg TAILSCALE_VERSION=$(TAILSCALE_VERSION),) \
@@ -163,92 +162,92 @@ shell:
 	docker compose -f $(COMPOSE_FILE) exec openvpn-proxy /bin/bash
 
 # ===========================================================================
-# Test et validation
+# Test and validation
 # ===========================================================================
 
 .PHONY: test
 test:
-	@echo "Exécution des tests..."
-	@echo "1. Vérification de la syntaxe des scripts..."
+	@echo "Running tests..."
+	@echo "1. Checking script syntax..."
 	bash -n scripts/start.sh || exit 1
 	bash -n scripts/healthcheck.sh || exit 1
 	bash -n scripts/openvpn.sh || exit 1
-	@echo "✓ Tous les scripts ont une syntaxe valide"
+	@echo "✓ All scripts have valid syntax"
 	@echo ""
-	@echo "2. Vérification des fichiers de configuration..."
-	@test -f Dockerfile && echo "✓ Dockerfile existe" || exit 1
-	@test -f docker-compose.yml && echo "✓ docker-compose.yml existe" || exit 1
-	@test -f config/privoxy/privoxy.config && echo "✓ config/privoxy/privoxy.config existe" || exit 1
+	@echo "2. Checking configuration files..."
+	@test -f Dockerfile && echo "✓ Dockerfile exists" || exit 1
+	@test -f docker-compose.yml && echo "✓ docker-compose.yml exists" || exit 1
+	@test -f config/privoxy/privoxy.config && echo "✓ config/privoxy/privoxy.config exists" || exit 1
 	@echo ""
-	@echo "3. Vérification des permissions..."
-	@test -x scripts/start.sh && echo "✓ scripts/start.sh est exécutable" || exit 1
-	@test -x scripts/healthcheck.sh && echo "✓ scripts/healthcheck.sh est exécutable" || exit 1
-	@test -x scripts/openvpn.sh && echo "✓ scripts/openvpn.sh est exécutable" || exit 1
+	@echo "3. Checking permissions..."
+	@test -x scripts/start.sh && echo "✓ scripts/start.sh is executable" || exit 1
+	@test -x scripts/healthcheck.sh && echo "✓ scripts/healthcheck.sh is executable" || exit 1
+	@test -x scripts/openvpn.sh && echo "✓ scripts/openvpn.sh is executable" || exit 1
 	@echo ""
-	@echo "Tous les tests ont réussi!"
+	@echo "All tests passed!"
 
 .PHONY: lint
 lint:
-	@echo "Vérification de la qualité du code..."
-	@echo "1. Vérification avec shellcheck (si installé)..."
+	@echo "Checking code quality..."
+	@echo "1. Checking with shellcheck (if installed)..."
 	if command -v shellcheck >/dev/null 2>&1; then \
-		shellcheck scripts/start.sh || echo "⚠ Avertissements shellcheck dans scripts/start.sh"; \
-		shellcheck scripts/healthcheck.sh || echo "⚠ Avertissements shellcheck dans scripts/healthcheck.sh"; \
-		shellcheck scripts/openvpn.sh || echo "⚠ Avertissements shellcheck dans scripts/openvpn.sh"; \
+		shellcheck scripts/start.sh || echo "⚠ shellcheck warnings in scripts/start.sh"; \
+		shellcheck scripts/healthcheck.sh || echo "⚠ shellcheck warnings in scripts/healthcheck.sh"; \
+		shellcheck scripts/openvpn.sh || echo "⚠ shellcheck warnings in scripts/openvpn.sh"; \
 	else \
-		@echo "⚠ shellcheck non installé - installation recommandée"; \
+		@echo "⚠ shellcheck not installed - installation recommended"; \
 	fi
 	@echo ""
-	@echo "2. Vérification des bonnes pratiques..."
-	@echo "✓ Utilisation de set -euo pipefail"
-	@echo "✓ Logging JSON structuré"
-	@echo "✓ Gestion des erreurs"
-	@echo "✓ Validation des entrées"
+	@echo "2. Checking best practices..."
+	@echo "✓ Uses set -euo pipefail"
+	@echo "✓ Structured JSON logging"
+	@echo "✓ Error handling"
+	@echo "✓ Input validation"
 	@echo ""
-	@echo "Vérification de la qualité terminée"
+	@echo "Code quality check finished"
 
 .PHONY: validate-docker
 validate-docker:
-	@echo "Validation du Dockerfile..."
+	@echo "Validating the Dockerfile..."
 	@if command -v hadolint >/dev/null 2>&1; then \
-		hadolint Dockerfile || echo "⚠ Avertissements hadolint"; \
+		hadolint Dockerfile || echo "⚠ hadolint warnings"; \
 	else \
-		@echo "⚠ hadolint non installé - installation recommandée"; \
-		@echo "  Installer avec: go install github.com/hadolint/hadolint/cmd/hadolint@latest"; \
+		@echo "⚠ hadolint not installed - installation recommended"; \
+		@echo "  Install with: go install github.com/hadolint/hadolint/cmd/hadolint@latest"; \
 	fi
 
 .PHONY: validate-compose
 validate-compose:
-	@echo "Validation de docker-compose.yml..."
+	@echo "Validating docker-compose.yml..."
 	@if command -v yamllint >/dev/null 2>&1; then \
-		yamllint docker-compose.yml || echo "⚠ Avertissements yamllint"; \
+		yamllint docker-compose.yml || echo "⚠ yamllint warnings"; \
 	else \
-		@echo "⚠ yamllint non installé - installation recommandée"; \
-		@echo "  Installer avec: pip install yamllint"; \
+		@echo "⚠ yamllint not installed - installation recommended"; \
+		@echo "  Install with: pip install yamllint"; \
 	fi
 
 # ===========================================================================
-# Nettoyage
+# Cleanup
 # ===========================================================================
 
 .PHONY: clean
 clean:
-	@echo "Nettoyage des fichiers temporaires..."
+	@echo "Cleaning up temporary files..."
 	rm -rf tmp/*
 	rm -f /tmp/dot_ip_map /tmp/dot_forward_addrs
 	rm -f /tmp/metrics/*
-	@echo "✓ Nettoyage terminé"
+	@echo "✓ Cleanup finished"
 
 .PHONY: clean-all
 clean-all:
-	@echo "Nettoyage complet..."
+	@echo "Full cleanup..."
 	docker compose -f $(COMPOSE_FILE) down -v --rmi local
 	docker system prune -f
 	make clean
-	@echo "✓ Nettoyage complet terminé"
+	@echo "✓ Full cleanup finished"
 
 # ===========================================================================
-# Cibles utilitaires
+# Utility targets
 # ===========================================================================
 
 .PHONY: pull

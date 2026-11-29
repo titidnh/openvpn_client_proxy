@@ -1,22 +1,22 @@
 #!/bin/bash
 
 # ===========================================================================
-# vpn-selector.sh - Détection et configuration du type VPN
+# vpn-selector.sh - VPN type detection and configuration
 #
-# Ce script détermine quel type de VPN utiliser (OpenVPN ou WireGuard)
-# basé sur la variable d'environnement VPN_TYPE et configure les
-# paramètres nécessaires pour les iptables et les interfaces.
+# This script determines which VPN type to use (OpenVPN or WireGuard) based
+# on the VPN_TYPE environment variable and configures the settings needed
+# for iptables and interfaces.
 #
-# Licence: MIT
+# License: MIT
 # ===========================================================================
 
 set -euo pipefail
 
-# Source les fonctions communes
+# Source common functions
 source "/usr/local/lib/common.sh"
 
 # ===========================================================================
-# Validation du type VPN
+# VPN type validation
 # ===========================================================================
 validate_vpn_type() {
     local vpn_type="${1:-openvpn}"
@@ -40,7 +40,7 @@ validate_vpn_type() {
 }
 
 # ===========================================================================
-# Exporter les variables de configuration VPN
+# Export VPN configuration variables
 # ===========================================================================
 export_vpn_config() {
     local vpn_type="$1"
@@ -72,7 +72,7 @@ export_vpn_config() {
 }
 
 # ===========================================================================
-# Vérifier les fichiers de configuration requis
+# Check required configuration files
 # ===========================================================================
 check_vpn_config_files() {
     local vpn_type="$1"
@@ -107,22 +107,22 @@ check_vpn_config_files() {
 }
 
 # ===========================================================================
-# Point d'entrée principal
+# Main entry point
 # ===========================================================================
 main() {
     local vpn_type="${VPN_TYPE:-openvpn}"
     
     log_json INFO "main" "Starting VPN selector" "vpn_type=${vpn_type}"
     
-    # Valider le type VPN
+    # Validate the VPN type
     if ! vpn_type=$(validate_vpn_type "$vpn_type"); then
         return 1
     fi
     
-    # Exporter la configuration
+    # Export the configuration
     export_vpn_config "$vpn_type"
     
-    # Vérifier les fichiers de configuration
+    # Check the configuration files
     if ! check_vpn_config_files "$vpn_type"; then
         log_json WARN "main" \
             "Configuration file check failed, continuing anyway"
@@ -132,7 +132,7 @@ main() {
     return 0
 }
 
-# Exécuter si appelé directement (pas en source)
+# Run only if invoked directly (not sourced)
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     main "$@"
 fi

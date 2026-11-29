@@ -1,64 +1,64 @@
 #!/bin/bash
 # ===========================================================================
-# common.sh - Fonctions communes pour openvpn_client_proxy
+# common.sh - Common functions for openvpn_client_proxy
 # 
-# Ce fichier contient les fonctions partagées entre start.sh et healthcheck.sh
-# pour éviter la duplication de code et améliorer la maintenabilité.
+# This file contains the functions shared between start.sh and healthcheck.sh
+# to avoid code duplication and improve maintainability.
 # 
-# Auteur: Vibe Code (amélioration 2026)
-# Licence: MIT (même licence que le projet parent)
+# Author: Vibe Code (2026 improvement)
+# License: MIT (same license as the parent project)
 # ===========================================================================
 
 # ===========================================================================
-# Guard contre le double sourcing
+# Guard against double sourcing
 # ===========================================================================
 if [ -n "${COMMON_SH_LOADED+x}" ]; then
     return 0
 fi
 COMMON_SH_LOADED=true
 
-# NOTE: pas de "set -e" ici : common.sh est source par le superviseur
-# long-vivant, qui ne doit pas mourir sur l'echec d'une commande. Les
-# scripts one-shot (healthcheck.sh) activent eux-memes le mode strict.
+# NOTE: no "set -e" here: common.sh is sourced by the long-lived supervisor,
+# which must not die on a command failure. One-shot scripts
+# (healthcheck.sh) enable strict mode themselves.
 
 # ===========================================================================
-# Constantes globales
+# Global constants
 # ===========================================================================
 
-# Version du script pour suivi
-readonly SCRIPT_VERSION="3.1.0"
+# Script version for tracking
+readonly SCRIPT_VERSION="3.2.0"
 readonly SCRIPT_DATE="2026-10-07"
 
-# Chemins par défaut
+# Default paths
 readonly DEFAULT_VPN_DIR="/vpn"
 readonly DEFAULT_VPN_CONF="${DEFAULT_VPN_DIR}/vpn.conf"
 readonly DEFAULT_RESOLV_CONF="/etc/resolv.conf"
-# Read-only rootfs (roadmap "Read-only filesystem") : les configs générées
-# au runtime vivent dans /run (tmpfs en mode --read-only / read_only: true),
-# jamais dans /etc - l'image n'est pas écrite au démarrage.
+# Read-only rootfs (roadmap "Read-only filesystem"): the configs generated
+# at runtime live in /run (tmpfs in --read-only mode / read_only: true),
+# never in /etc - the image is not written at startup.
 readonly DEFAULT_DNSMASQ_CONF="/run/dnsmasq.conf"
-# Config runtime de Privoxy : copie de la config image (DEFAULT_PRIVOXY_SOURCE_CONF)
-# adaptée au démarrage (listen-address) - /etc/privoxy n'est jamais modifié.
+# Privoxy runtime config: copy of the image config (DEFAULT_PRIVOXY_SOURCE_CONF)
+# adapted at startup (listen-address) - /etc/privoxy is never modified.
 readonly DEFAULT_PRIVOXY_CONF="/run/privoxy.config"
 readonly DEFAULT_PRIVOXY_SOURCE_CONF="/etc/privoxy/privoxy.config"
 readonly DEFAULT_METRICS_DIR="/var/tmp/metrics"
 
-# DNS par défaut (AdGuard DNS - toujours valide en 2026)
+# Default DNS (AdGuard DNS - still valid in 2026)
 readonly DEFAULT_DNS_SERVER_1="94.140.14.14"
 readonly DEFAULT_DNS_SERVER_2="94.140.15.15"
 
-# Fichier d'échange des serveurs DNS poussés par le VPN (DNS_FROM_VPN) :
-# rempli par scripts/vpn-dns-up.sh (hook OpenVPN) ou lib/wireguard.sh (ligne
-# DNS du wg0.conf), consommé par apply_vpn_pushed_dns (lib/dns_runtime.sh).
+# Exchange file for the DNS servers pushed by the VPN (DNS_FROM_VPN):
+# filled by scripts/vpn-dns-up.sh (OpenVPN hook) or lib/wireguard.sh (DNS
+# line of wg0.conf), consumed by apply_vpn_pushed_dns (lib/dns_runtime.sh).
 readonly DEFAULT_VPN_PUSHED_DNS_FILE="/run/vpn-pushed-dns"
 
-# IPs de test par défaut
+# Default test IPs
 readonly DEFAULT_HEALTHCHECK_IP="9.9.9.9"      # Quad9
 readonly DEFAULT_ROUTE_TEST_IP="9.9.9.9"        # Quad9
 readonly DEFAULT_PROXY_TEST_HOST="connectivitycheck.gstatic.com"
 readonly DEFAULT_PROXY_TEST_URL="http://connectivitycheck.gstatic.com/generate_204"
 
-# Ports par défaut
+# Default ports
 readonly DEFAULT_VPN_PORT="1194"
 readonly DEFAULT_VPN_PROTO="udp"
 readonly DEFAULT_PROXY_PORT="3128"
@@ -67,10 +67,10 @@ readonly DEFAULT_DOT_PORT="853"
 readonly DEFAULT_METRICS_PORT="9100"
 
 # ===========================================================================
-# Validation des variables d'environnement
+# Environment variable validation
 # ===========================================================================
 
-# Valide qu'une variable est un nombre
+# Validates that a variable is a number
 # Usage: validate_number VAR_NAME VAR_VALUE
 validate_number() {
     local var_name="$1"
@@ -85,7 +85,7 @@ validate_number() {
     return 0
 }
 
-# Valide qu'une variable est un booléen
+# Validates that a variable is a boolean
 # Usage: validate_boolean VAR_NAME VAR_VALUE
 validate_boolean() {
     local var_name="$1"
@@ -104,20 +104,20 @@ validate_boolean() {
     esac
 }
 
-# Valide qu'une variable est une IP valide (IPv4 ou IPv6)
+# Validates that a variable is a valid IP (IPv4 or IPv6)
 # Usage: validate_ip VAR_NAME VAR_VALUE
 validate_ip() {
     local var_name="$1"
     local var_value="$2"
     
-    # S10 : IPv4 stricte (chaque octet <= 255) - l'ancienne regex acceptait
-    # 999.1.1.1 ; IPv6 : au moins deux ':' (l'ancienne acceptait "abc").
+    # S10: strict IPv4 (each octet <= 255) - the old regex accepted
+    # 999.1.1.1 ; IPv6: at least two ':' (the old one accepted "abc").
     if [[ "$var_value" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
-        local i octets_ok=1
+        local i octets_valid=1
         for i in 1 2 3 4; do
-            [ "$((10#${BASH_REMATCH[$i]}))" -le 255 ] || octets_ok=0
+            [ "$((10#${BASH_REMATCH[$i]}))" -le 255 ] || octets_valid=0
         done
-        [ "$octets_ok" -eq 1 ] && return 0
+        [ "$octets_valid" -eq 1 ] && return 0
     elif [[ "$var_value" == *:*:* ]] && [[ "$var_value" =~ ^[0-9a-fA-F:]+$ ]]; then
         return 0
     fi
@@ -128,7 +128,7 @@ validate_ip() {
     return 1
 }
 
-# Valide qu'une variable est un port valide (1-65535)
+# Validates that a variable is a valid port (1-65535)
 # Usage: validate_port VAR_NAME VAR_VALUE
 validate_port() {
     local var_name="$1"
@@ -144,23 +144,23 @@ validate_port() {
     return 1
 }
 
-# Valide l'ensemble des variables d'environnement critiques
+# Validates all the critical environment variables
 # Usage: validate_environment
 validate_environment() {
     local validation_failed=0
 
-    # Valider les ports
+    # Validate the ports
     validate_number "PROXY_PORT" "${PROXY_PORT:-3128}" || validation_failed=1
     validate_port "PROXY_PORT" "${PROXY_PORT:-3128}" || validation_failed=1
-    # PROXY_PORT+1 sert de port Privoxy interne quand l'auth est active.
+    # PROXY_PORT+1 is used as the internal Privoxy port when auth is active.
     if [[ "${PROXY_PORT:-3128}" =~ ^[0-9]+$ ]] && [ "${PROXY_PORT:-3128}" -ge 65535 ]; then
         log_json WARN "validate_environment" \
             "Invalid PROXY_PORT: must be <= 65534 (PROXY_PORT+1 is used internally)"
         validation_failed=1
     fi
 
-    # S10 : toute variable utilisee dans une expression arithmetique $(( ))
-    # doit etre un entier - sinon bash evalue son contenu (injection).
+    # S10: any variable used in an arithmetic expression $(( ))
+    # must be an integer - otherwise bash evaluates its content (injection).
     local num_var
     for num_var in VPN_REMOTE_REFRESH_INTERVAL SKIP_HEALTHCHECK_FIRST_MINUTES \
                    DOT_IP_REFRESH_INTERVAL DNS_BLOCKLIST_REFRESH_INTERVAL \
@@ -170,7 +170,7 @@ validate_environment() {
         fi
     done
 
-    # Valider les serveurs DNS
+    # Validate the DNS servers
     if [ -n "${DNS_SERVER_1:-}" ]; then
         validate_ip "DNS_SERVER_1" "$DNS_SERVER_1" || validation_failed=1
     fi
@@ -179,7 +179,7 @@ validate_environment() {
         validate_ip "DNS_SERVER_2" "$DNS_SERVER_2" || validation_failed=1
     fi
 
-    # Valider les booléens
+    # Validate the booleans
     validate_boolean "ENABLE_DOT" "${ENABLE_DOT:-false}" || validation_failed=1
     validate_boolean "DNS_BYPASS_VPN" "${DNS_BYPASS_VPN:-false}" || validation_failed=1
     validate_boolean "DNS_FROM_VPN" "${DNS_FROM_VPN:-false}" || validation_failed=1
@@ -188,8 +188,8 @@ validate_environment() {
     validate_boolean "ENABLE_TAILSCALE" "${ENABLE_TAILSCALE:-false}" || validation_failed=1
     validate_boolean "ENABLE_NETBIRD" "${ENABLE_NETBIRD:-false}" || validation_failed=1
 
-    # Metriques Prometheus : port valide + adresse d'ecoute valide
-    # (METRICS_BIND doit etre une IP ; 0.0.0.0 declenche un avertissement).
+    # Prometheus metrics: valid port + valid listen address
+    # (METRICS_BIND must be an IP; 0.0.0.0 triggers a warning).
     if [ "${ENABLE_METRICS:-false}" = "true" ]; then
         validate_port "METRICS_PORT" "${METRICS_PORT:-9100}" || validation_failed=1
         validate_ip "METRICS_BIND" "${METRICS_BIND:-127.0.0.1}" || validation_failed=1
@@ -199,19 +199,19 @@ validate_environment() {
         fi
     fi
 
-    # Deux mesh VPN simultanes est inhabituel (conflits de routage
-    # possibles) : autorise mais signale explicitement.
+    # Two simultaneous mesh VPNs is unusual (routing conflicts
+    # possible): allowed but explicitly reported.
     if [ "${ENABLE_TAILSCALE:-false}" = "true" ] &&
        [ "${ENABLE_NETBIRD:-false}" = "true" ]; then
         log_json WARN "validate_environment" \
             "both Tailscale and NetBird are enabled - two mesh VPNs will run concurrently, verify routing requirements"
     fi
 
-# DNS_FROM_VPN suppose le mode DNS classique : le DoT vers un tiers
-# (unbound -> AdGuard/Quad9) court-circuiterait les serveurs pousses
-# par le fournisseur et recasserait la coherence geographique du
-# tunnel. Refus explicite (fail-closed) plutot qu'un basculement
-# silencieux : l'un des deux doit etre desactive.
+# DNS_FROM_VPN assumes classic DNS mode: DoT to a third party
+# (unbound -> AdGuard/Quad9) would short-circuit the servers pushed
+# by the provider and break the geographic consistency of the
+# tunnel. Explicit refusal (fail-closed) rather than a silent
+# switchover: one of the two must be disabled.
     if [ "${DNS_FROM_VPN:-false}" = "true" ] &&
        [ "${ENABLE_DOT:-false}" = "true" ]; then
         log_json WARN "validate_environment" \
@@ -230,9 +230,9 @@ validate_environment() {
     return 0
 }
 
-# S2 : refuse d'exposer un proxy SANS authentification hors du reseau Docker.
-# Retourne 1 si ALLOW_EXTERNAL_PROXY_ACCESS=true sans PROXY_USER/PROXY_PASS,
-# sauf derogation explicite ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY=true.
+# S2: refuses to expose a proxy WITHOUT authentication outside the Docker network.
+# Returns 1 if ALLOW_EXTERNAL_PROXY_ACCESS=true without PROXY_USER/PROXY_PASS,
+# except with the explicit opt-out ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY=true.
 # Usage: check_proxy_exposure
 check_proxy_exposure() {
     [ "${ALLOW_EXTERNAL_PROXY_ACCESS:-false}" = "true" ] || return 0
@@ -254,10 +254,10 @@ check_proxy_exposure() {
 }
 
 # ===========================================================================
-# Logging JSON structuré (compatible avec start.sh)
+# Structured JSON logging (compatible with start.sh)
 # ===========================================================================
 
-# Log un message au format JSON
+# Log a message in JSON format
 # Usage: log_json LEVEL COMPONENT MESSAGE [key1=value1 key2=value2 ...]
 log_json() {
     local level="$1"
@@ -273,7 +273,7 @@ log_json() {
         local k v
         k="${kv%%=*}"
         v="${kv#*=}"
-        # Échapper les caractères spéciaux pour JSON
+        # Escape special characters for JSON
         v="${v//\\/\\\\}"
         v="${v//\"/\\\"}"
         v="${v//$'\n'/\\n}"
@@ -287,17 +287,17 @@ log_json() {
     escaped_message="${escaped_message//$'\n'/\\n}"
     escaped_message="${escaped_message//$'\t'/\\t}"
 
-    # stderr : stdout est parfois capte par l'appelant (build_tailscale_up_flags)
+    # stderr: stdout is sometimes captured by the caller (build_tailscale_up_flags)
     printf '{"ts":"%s","level":"%s","component":"%s","msg":"%s"%s}\n' \
         "$ts" "$level" "$component" "$escaped_message" "$extra" >&2
 }
 
 # ===========================================================================
-# Fonctions réseau
+# Network functions
 # ===========================================================================
 
-# Trouve l'interface VPN (tun ou tap) active
-# Retourne le nom de l'interface ou vide si non trouvée
+# Finds the active VPN interface (tun or tap)
+# Returns the interface name, or empty if not found
 # Usage: find_vpn_interface
 find_vpn_interface() {
     local dev
@@ -305,7 +305,7 @@ find_vpn_interface() {
     while read -r dev; do
         case "$dev" in
             tun*|tap*|wg*)
-                # Vérifier que l'interface a une adresse IP valide
+                # Check that the interface has a valid IP address
                 if ip -4 addr show dev "$dev" up scope global 2>/dev/null | grep -q 'inet '; then
                     printf '%s\n' "$dev"
                     return 0
@@ -317,7 +317,7 @@ find_vpn_interface() {
     return 1
 }
 
-# Vérifie si le tunnel VPN est prêt
+# Checks whether the VPN tunnel is ready
 # Usage: vpn_tunnel_ready
 vpn_tunnel_ready() {
     local dev
@@ -325,7 +325,7 @@ vpn_tunnel_ready() {
     ip -4 addr show dev "$dev" up scope global 2>/dev/null | grep -q 'inet '
 }
 
-# Attend que le tunnel VPN soit prêt
+# Waits for the VPN tunnel to be ready
 # Usage: wait_for_vpn_tunnel TIMEOUT_SECONDS
 wait_for_vpn_tunnel() {
     local timeout_s="$1"
@@ -343,25 +343,25 @@ wait_for_vpn_tunnel() {
 }
 
 # ===========================================================================
-# Fonctions DNS
+# DNS functions
 # ===========================================================================
 
-# Résout un nom d'hôte en IP en utilisant plusieurs serveurs DNS de fallback
-# Retourne SEULEMENT la première IP
+# Resolves a hostname to an IP using several fallback DNS servers
+# Returns ONLY the first IP
 # Usage: resolve_hostname HOSTNAME [DNS_SERVER_1 DNS_SERVER_2 ...]
 resolve_hostname() {
     local hostname="$1"
     shift
     local dns_servers=("$@")
     
-    # Si aucun serveur DNS fourni, utiliser les serveurs par défaut
+    # If no DNS server provided, use the default servers
     if [ ${#dns_servers[@]} -eq 0 ]; then
         dns_servers=("$DEFAULT_DNS_SERVER_1" "$DEFAULT_DNS_SERVER_2")
     fi
 
     local ip=""
     
-    # Essayer avec dig d'abord
+    # Try dig first
     for dns in "${dns_servers[@]}"; do
         ip=$(dig +short "$hostname" @"$dns" A 2>/dev/null | grep -E '^[0-9.]+$' | head -1 || true)
         if [ -n "$ip" ]; then
@@ -370,7 +370,7 @@ resolve_hostname() {
         fi
     done
     
-    # Essayer avec nslookup
+    # Try nslookup
     for dns in "${dns_servers[@]}"; do
         ip=$(nslookup "$hostname" "$dns" 2>/dev/null | awk '/^Address: /{ if ($2 !~ /:/) {print $2; exit} }' || true)
         if [ -n "$ip" ]; then
@@ -382,8 +382,8 @@ resolve_hostname() {
     return 1
 }
 
-# Résout un nom d'hôte en TOUTES les IPs (retourne une IP par ligne)
-# FIX STABILITÉ #10 (suite): Résout TOUTES les IPs pour un hostname
+# Resolves a hostname to ALL its IPs (returns one IP per line)
+# STABILITY FIX #10 (continued): resolves ALL IPs for a hostname
 # Usage: resolve_hostname_all HOSTNAME [DNS_SERVER_1 DNS_SERVER_2 ...]
 resolve_vpn_ips() {
     local hostname="$1"
@@ -396,10 +396,10 @@ resolve_vpn_ips() {
 
     local dns ips
     if command -v dig >/dev/null 2>&1; then
-        # B1 : "dig host A AAAA" est invalide - seul le dernier type est
-        # pris en compte (seule l'IPv6 revenait). Deux requetes explicites
-        # par serveur. +time=2 +tries=1 : sinon ~4 s par serveur muet,
-        # plusieurs minutes pour un .ovpn a une dizaine de remotes.
+        # B1: "dig host A AAAA" is invalid - only the last type is
+        # taken into account (only IPv6 came back). Two explicit queries
+        # per server. +time=2 +tries=1: otherwise ~4 s per silent server,
+        # several minutes for a .ovpn with some ten remotes.
         for dns in "${dns_servers[@]}"; do
             ips=$(dig +short +time=2 +tries=1 @"$dns" "$hostname" A "$hostname" AAAA 2>/dev/null |
                 grep -E '^[0-9a-fA-F.:]+$' || true)
@@ -411,10 +411,10 @@ resolve_vpn_ips() {
         return 1
     fi
 
-    # Repli nslookup : seulement si dig est absent (3.1 - sinon on double
-    # l'attente sur un DNS muet). Gerer les formats busybox ("Address 1: ip
-    # host"), classic ("Addresses:  ip, ip") et ignorer le serveur lui-meme.
-    # busybox nslookup n'a pas -timeout= ; on borne avec timeout(1).
+    # nslookup fallback: only if dig is missing (3.1 - otherwise we double
+    # the wait on a silent DNS). Handle the busybox format ("Address 1: ip
+    # host"), the classic one ("Addresses:  ip, ip") and skip the server itself.
+    # busybox nslookup has no -timeout=; we bound it with timeout(1).
     for dns in "${dns_servers[@]}"; do
         ips=$(timeout 5 nslookup "$hostname" "$dns" 2>/dev/null |
             awk -v srv="$dns" '
@@ -442,14 +442,14 @@ resolve_hostname_all() {
     shift
     local dns_servers=("$@")
     
-    # Si aucun serveur DNS fourni, utiliser les serveurs par défaut
+    # If no DNS server provided, use the default servers
     if [ ${#dns_servers[@]} -eq 0 ]; then
         dns_servers=("$DEFAULT_DNS_SERVER_1" "$DEFAULT_DNS_SERVER_2")
     fi
 
     local ips=""
     
-    # Essayer avec dig d'abord - retourne TOUTES les IPs
+    # Try dig first - returns ALL IPs
     for dns in "${dns_servers[@]}"; do
         ips=$(dig +short +time=2 +tries=1 "$hostname" @"$dns" A 2>/dev/null | grep -E '^[0-9.]+$' || true)
         if [ -n "$ips" ]; then
@@ -458,7 +458,7 @@ resolve_hostname_all() {
         fi
     done
     
-    # Essayer avec nslookup - retourne TOUTES les IPs
+    # Try nslookup - returns ALL IPs
     for dns in "${dns_servers[@]}"; do
         ips=$(timeout 4 nslookup "$hostname" "$dns" 2>/dev/null | awk '/^Address: /{ if ($2 !~ /:/) print $2 }' || true)
         if [ -n "$ips" ]; then
@@ -471,27 +471,27 @@ resolve_hostname_all() {
 }
 
 # ===========================================================================
-# Fonctions de gestion de processus
+# Process management functions
 # ===========================================================================
 
-# Tue un processus s'il est en cours d'exécution
+# Kills a process if it is running
 # Usage: kill_if_running PID
 kill_if_running() {
     local pid="${1:-}"
-    # Refuse vide, 0 et non numerique : "kill 0" tuerait tout le groupe
-    # de processus de l'appelant (superviseur) et arreterait le conteneur.
+    # Refuses empty, 0 and non-numeric: "kill 0" would kill the whole
+    # process group of the caller (supervisor) and stop the container.
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 0
     kill "$pid" 2>/dev/null || true
 }
 
-# Vérifie si un processus est en cours d'exécution
+# Checks whether a process is running
 # Usage: is_process_running PID
 is_process_running() {
     local pid="${1:-}"
     [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null
 }
 
-# Attend qu'un processus se termine
+# Waits for a process to terminate
 # Usage: wait_for_process PID [TIMEOUT]
 wait_for_process() {
     local pid="${1:-}"
@@ -512,7 +512,7 @@ wait_for_process() {
 }
 
 # ===========================================================================
-# Fonctions de configuration OpenVPN
+# OpenVPN configuration functions
 # ===========================================================================
 
 # Extract port and protocol from VPN configuration (OpenVPN or WireGuard)
@@ -546,7 +546,7 @@ get_vpn_port_proto() {
         VPN_PROTO=${VPN_PROTO:-$DEFAULT_VPN_PROTO}
     fi
 
-    # Normalisation pour iptables : udp4/tcp4/udp6/tcp6/tcp-client/-server
+    # Normalization for iptables: udp4/tcp4/udp6/tcp6/tcp-client/-server
     case "$VPN_PROTO" in
         udp*) VPN_PROTO="udp" ;;
         tcp*) VPN_PROTO="tcp" ;;
@@ -554,36 +554,36 @@ get_vpn_port_proto() {
     esac
 }
 
-# Extrait les endpoints (remote) d'une configuration OpenVPN.
-# Robuste (R3) : ignore les CR (fichiers .ovpn Windows), gere la directive
-# "port", un remote sans port explicite (port par defaut de la conf, sinon
-# 1194), et normalise le protocole (udp/tcp, suffixes 4/6/-client/-server).
-# Emets "ip port proto" par remote (port jamais vide).
+# Extracts the endpoints (remote) of an OpenVPN configuration.
+# Robust (R3): ignores CR (Windows .ovpn files), handles the "port"
+# directive, a remote without an explicit port (conf default port, else
+# 1194), and normalizes the protocol (udp/tcp, 4/6/-client/-server suffixes).
+# Prints "ip port proto" per remote (port never empty).
 # Usage: parse_vpn_remotes [CONFIG_FILE]
 parse_vpn_remotes() {
     local conf="${1:-$DEFAULT_VPN_CONF}"
     [ -f "$conf" ] || return 0
 
-    # B5 : deux passes - la 1re memorise les valeurs par defaut (port/proto)
-    # quel que soit leur ordre par rapport aux remote. Les valeurs portees
-    # par la ligne remote elle-meme ont toujours priorite (norme OpenVPN).
-    # 3.3 : les blocs <connection> portent leurs propres port/proto -
-    # memoriser les valeurs PAR BLOC en 1re passe et les restituer en 2e,
-    # sinon le 1er bloc herite des valeurs du dernier (regle fausse ->
-    # remote bloque par le kill switch).
+    # B5: two passes - the 1st memorizes the default values (port/proto)
+    # regardless of their order relative to the remotes. The values carried
+    # by the remote line itself always take priority (OpenVPN standard).
+    # 3.3: <connection> blocks carry their own port/proto -
+    # memorize the values PER BLOCK in the 1st pass and restore them in the
+    # 2nd, otherwise the 1st block inherits the values of the last (wrong rule
+    # -> remote blocked by the kill switch).
     awk '
         function emit(host, port, proto) {
             if (port == "") port = "1194"
             if (proto == "") proto = "udp"
-            # Normalisation : udp4/udp6/tcp4/tcp6/tcp-client/tcp-server -> udp/tcp
+            # Normalization: udp4/udp6/tcp4/tcp6/tcp-client/tcp-server -> udp/tcp
             if (proto ~ /^udp/) proto = "udp"
             else if (proto ~ /^tcp/) proto = "tcp"
             else return
             print host, port, proto
         }
-        # v6-3.2 : BOM UTF-8 - sinon la 1re directive du fichier
-        # nest pas reconnue. Le sub est inconditionnel et sans effet
-        # sur les lignes suivantes.
+        # v6-3.2: UTF-8 BOM - otherwise the 1st directive of the file
+        # is not recognized. The sub is unconditional and has no effect
+        # on the following lines.
         { sub(/^\xef\xbb\xbf/, ""); sub(/\r$/, "") }
         FNR == NR {
             if ($1 == "<connection>") { inblock = 1; bport = ""; bproto = ""; brport = ""; blkstart = nblk + 1 }
@@ -594,7 +594,7 @@ parse_vpn_remotes() {
             if ($1 == "port" && $2 != "") {
                 if (inblock) bport = $2; else dport = $2
             }
-            # v6-3.1 : rport fixe le port DISTANT (prioritaire sur port)
+            # v6-3.1: rport sets the REMOTE port (priority over port)
             if ($1 == "rport" && $2 != "") {
                 if (inblock) brport = $2; else drport = $2
             }
@@ -609,16 +609,16 @@ parse_vpn_remotes() {
         $1 == "remote" {
             host = $2
             if (inblock2) {
-                # v5-3.2 : une option absente du bloc herite de la valeur
-                # globale (norme OpenVPN) - sinon proto tcp global + bloc
-                # sans proto donnait udp (regle fausse, VPN bloque).
+                # v5-3.2: an option missing from the block inherits the
+                # global value (OpenVPN standard) - otherwise global tcp proto + block
+                # without proto gave udp (wrong rule, VPN blocked).
                 k = ++blkseen
                 proto = blkproto[k]
                 if (proto == "") proto = dproto
-                # v7 : resolution du port PAR PORTEE, la plus locale lemporte
-                # (rport = port distant explicite, prioritaire sur port dans
-                # la meme portee). v6 applait rport global en fin de calcul
-                # et ecrasait le port propre au bloc.
+                # v7: port resolution PER SCOPE, the most local one wins
+                # (rport = explicit remote port, priority over port within
+                # the same scope). v6 applied the global rport at the end of
+                # the computation and overrode the block-specific port.
                 if (blkrport[k] != "") port = blkrport[k]
                 else if (blkport[k] != "") port = blkport[k]
                 else if (drport != "") port = drport
@@ -628,8 +628,8 @@ parse_vpn_remotes() {
                 if (drport != "") port = drport
                 else port = dport
             }
-            # Un port explicite sur la ligne remote reste au-dessus de tout
-            # (norme OpenVPN).
+            # An explicit port on the remote line still wins over everything
+            # (OpenVPN standard).
             if ($3 ~ /^[0-9]+$/) {
                 port = $3
                 if ($4 != "") proto = $4
@@ -640,7 +640,7 @@ parse_vpn_remotes() {
         }' "$conf" "$conf"
 }
 
-# Extrait le port et protocole de l'Endpoint WireGuard (wg0.conf)
+# Extracts the port and protocol of the WireGuard Endpoint (wg0.conf)
 # Usage: get_wireguard_endpoint [CONFIG_FILE]
 get_wireguard_endpoint() {
     local conf="${1:-${VPN_DIR}/wg0.conf}"
@@ -650,8 +650,8 @@ get_wireguard_endpoint() {
         /^[[:space:]]*Endpoint[[:space:]]*=/ {
             ep = $2
             gsub(/[[:space:]]/, "", ep)
-            # B4/§4-4 : "host:port" pour IPv4/hostname, "[v6]:port" pour IPv6.
-            # L ancien split(:) cassait sur les adresses IPv6.
+            # B4/sec. 4-4: "host:port" for IPv4/hostname, "[v6]:port" for IPv6.
+            # The old split(:) broke on IPv6 addresses.
             if (ep ~ /^\[/) {
                 match(ep, /^\[[^]]*\]/)
                 host = substr(ep, 2, RLENGTH - 2)
@@ -667,10 +667,10 @@ get_wireguard_endpoint() {
 }
 
 # ===========================================================================
-# Fonctions de configuration dnsmasq
+# dnsmasq configuration functions
 # ===========================================================================
 
-# Extrait les serveurs DNS upstream depuis la configuration dnsmasq
+# Extracts the upstream DNS servers from the dnsmasq configuration
 # Usage: get_dns_upstreams [CONFIG_FILE]
 get_dns_upstreams() {
     local conf="${1:-$DEFAULT_DNSMASQ_CONF}"
@@ -682,10 +682,10 @@ get_dns_upstreams() {
 }
 
 # ===========================================================================
-# Fonctions de configuration Privoxy
+# Privoxy configuration functions
 # ===========================================================================
 
-# Extrait le port d'écoute de Privoxy depuis sa configuration
+# Extracts the Privoxy listen port from its configuration
 # Usage: get_privoxy_port [CONFIG_FILE]
 get_privoxy_port() {
     local conf="${1:-$DEFAULT_PRIVOXY_CONF}"
@@ -700,21 +700,21 @@ get_privoxy_port() {
     echo "$port"
 }
 
-# Configure la config runtime de Privoxy (avec ou sans authentification).
-# Read-only rootfs (roadmap "Read-only filesystem") : la config image
-# ($PRIVOXY_SOURCE_CONF, /etc/privoxy/privoxy.config) n'est JAMAIS modifiée.
-# La 1re exécution la copie vers $PRIVOXY_CONF (/run, tmpfs en mode
-# --read-only) ; les redémarrages du superviseur re-sed le même fichier
-# (idempotent : la ligne listen-address est remplacée, jamais dupliquée).
+# Configures the Privoxy runtime config (with or without authentication).
+# Read-only rootfs (roadmap "Read-only filesystem"): the image config
+# ($PRIVOXY_SOURCE_CONF, /etc/privoxy/privoxy.config) is NEVER modified.
+# The 1st run copies it to $PRIVOXY_CONF (/run, tmpfs in --read-only mode);
+# supervisor restarts re-sed the same file
+# (idempotent: the listen-address line is replaced, never duplicated).
 # Usage: configure_privoxy_auth
 configure_privoxy_auth() {
     log_json INFO "configure_privoxy_auth" \
         "Configuring Privoxy authentication"
 
-    # Read-only rootfs : /etc/privoxy/privoxy.config n'est jamais édité.
-    # 1er démarrage : copie de la config image vers $PRIVOXY_CONF (/run,
-    # tmpfs en mode read_only). Redémarrage superviseur : le fichier existe
-    # déjà, on re-sed le même exemplaire (idempotent).
+    # Read-only rootfs: /etc/privoxy/privoxy.config is never edited.
+    # 1st start: copy of the image config to $PRIVOXY_CONF (/run,
+    # tmpfs in read_only mode). Supervisor restart: the file already exists,
+    # we re-sed the same instance (idempotent).
     if [ ! -f "$PRIVOXY_CONF" ]; then
         if [ -f "${PRIVOXY_SOURCE_CONF:-$DEFAULT_PRIVOXY_SOURCE_CONF}" ]; then
             mkdir -p "$(dirname "$PRIVOXY_CONF")" 2>/dev/null || true
@@ -750,12 +750,12 @@ configure_privoxy_auth() {
             "no auth - privoxy on ${privoxy_addr}:${privoxy_port}"
     fi
 
-    # S3 : sed -i recree le fichier -> il redevient root:root. Privoxy lance
-    # avec --user refuse une config possedee par root (check_file_rights).
-    # Restaurer le proprietaire attendu par le demon. Le fichier est ouvert
-    # en lecture large (644) : la config Privoxy ne contient aucun secret
-    # (l auth est geree par tinyproxy) et stat() exige de traverser le
-    # repertoire - un mode trop strict fait echouer le demarrage du demon.
+    # S3: sed -i recreates the file -> it becomes root:root again. Privoxy
+    # launched with --user refuses a config owned by root (check_file_rights).
+    # Restore the owner expected by the daemon. The file is opened
+    # wide for reading (644): the Privoxy config contains no secret
+    # (auth is handled by tinyproxy) and stat() requires traversing the
+    # directory - a mode too strict makes the daemon startup fail.
     chown "${PROXY_RUN_USER:-vpn}":"${PROXY_RUN_USER:-vpn}" "$PRIVOXY_CONF" 2>/dev/null || true
     chmod 644 "$PRIVOXY_CONF" 2>/dev/null || true
     chmod a+rx "$(dirname "$PRIVOXY_CONF")" 2>/dev/null || true
@@ -767,10 +767,10 @@ configure_privoxy_auth() {
 }
 
 # ===========================================================================
-# Fonctions de test de connectivité
+# Connectivity test functions
 # ===========================================================================
 
-# Teste la connectivité HTTP via le proxy
+# Tests HTTP connectivity through the proxy
 # Usage: test_http_proxy [PROXY_URL] [TEST_URL]
 test_http_proxy() {
     local proxy_url="${1:-http://127.0.0.1:$DEFAULT_PROXY_PORT}"
@@ -788,7 +788,7 @@ test_http_proxy() {
     return 1
 }
 
-# Teste la résolution DNS locale
+# Tests local DNS resolution
 # Usage: test_dns_resolution [HOSTNAME] [DNS_SERVER]
 test_dns_resolution() {
     local hostname="${1:-$DEFAULT_PROXY_TEST_HOST}"
@@ -814,30 +814,30 @@ test_dns_resolution() {
 }
 
 # ===========================================================================
-# Fonctions utilitaires
+# Utility functions
 # ===========================================================================
 
-# Vérifie si une commande existe
+# Checks whether a command exists
 # Usage: command_exists COMMAND
 command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
-# Génère un nom de fichier temporaire unique
+# Generates a unique temporary file name
 # Usage: temp_file [PREFIX]
 temp_file() {
     local prefix="${1:-tmp}"
     mktemp "/tmp/${prefix}.XXXXXX"
 }
 
-# Lit un fichier et retourne son contenu
+# Reads a file and returns its content
 # Usage: read_file FILE
 read_file() {
     local file="$1"
     [ -f "$file" ] && cat "$file" || echo ""
 }
 
-# Écrit dans un fichier de manière atomique
+# Writes to a file atomically
 # Usage: write_file FILE CONTENT
 write_file() {
     local file="$1"
@@ -850,10 +850,10 @@ write_file() {
 }
 
 # ===========================================================================
-# Initialisation
+# Initialization
 # ===========================================================================
 
-# Initialise les variables d'environnement avec des valeurs par défaut
+# Initializes environment variables with default values
 # Usage: init_environment
 init_environment() {
     # VPN configuration
@@ -879,15 +879,15 @@ init_environment() {
     : "${DNS_PORT:=$DEFAULT_DNS_PORT}"
     : "${HEALTHCHECK_IP:=$DEFAULT_HEALTHCHECK_IP}"
     : "${ROUTE_TEST_IP:=$DEFAULT_ROUTE_TEST_IP}"
-    # false = DNS via le tunnel uniquement (comportement historique).
-    # true  = DNS_SERVER_1/2 et serveurs DoT/DoH joints via le reseau local.
+    # false = DNS via the tunnel only (historical behavior).
+    # true  = DNS_SERVER_1/2 and DoT/DoH servers reached via the local network.
     : "${DNS_BYPASS_VPN:=false}"
-    # DNS_FROM_VPN : false = dnsmasq garde DNS_SERVER_1/2 en upstream.
-    # true  = une fois le tunnel actif, dnsmasq bascule sur les serveurs DNS
-    #         fournis par le fournisseur VPN : dhcp-option poussé par OpenVPN
-    #         (hook scripts/vpn-dns-up.sh) ou ligne DNS du wg0.conf
-    #         (lib/wireguard.sh). DNS_SERVER_1/2 restent les upstreams de
-    #         bootstrap (résolution des remotes) et de repli.
+    # DNS_FROM_VPN: false = dnsmasq keeps DNS_SERVER_1/2 as upstreams.
+    # true  = once the tunnel is up, dnsmasq switches to the DNS servers
+    #         provided by the VPN provider: dhcp-option pushed by OpenVPN
+    #         (hook scripts/vpn-dns-up.sh) or DNS line of wg0.conf
+    #         (lib/wireguard.sh). DNS_SERVER_1/2 remain the bootstrap
+    #         (remote resolution) and fallback upstreams.
     : "${DNS_FROM_VPN:=false}"
     
     # DoT
@@ -899,7 +899,7 @@ init_environment() {
     : "${DOT_TLS_CERT_BUNDLE:=}"
     : "${DNS_SPLIT:=}"
 
-    # Blocage DNS pub/tracking
+    # DNS ad/tracking blocking
     : "${ENABLE_DNS_BLOCKLIST:=false}"
     : "${DNS_BLOCKLIST_URLS:=https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts}"
     : "${DNS_BLOCKLIST_REFRESH_INTERVAL:=86400}"
@@ -917,7 +917,7 @@ init_environment() {
     : "${TAILSCALE_HOSTNAME:=openvpn-client-proxy}"
     : "${TAILSCALE_ADVERTISE_EXIT_NODE:=false}"
     
-    # NetBird (mesh VPN alternatif, cf start.sh / README)
+    # NetBird (alternative mesh VPN, see start.sh / README)
     : "${ENABLE_NETBIRD:=false}"
     : "${NETBIRD_SETUP_KEY:=}"
     : "${NETBIRD_MANAGEMENT_URL:=}"
@@ -979,10 +979,10 @@ init_environment() {
 }
 
 # ===========================================================================
-# Fin du fichier
+# End of file
 # ===========================================================================
 
-# Message de fin de chargement
+# Loading completion message
 if [ "${COMMON_SH_LOADED+x}" != "true" ]; then
     COMMON_SH_LOADED=true
     log_json DEBUG "common.sh" "Common functions loaded" "version=${SCRIPT_VERSION}" "date=${SCRIPT_DATE}"

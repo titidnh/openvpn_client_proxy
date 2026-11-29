@@ -52,8 +52,8 @@ setup() {
 }
 
 @test "reconfigure_dnsmasq_to_unbound waits for clean shutdown before restart" {
-    # La fonction vit dans lib/dns_runtime.sh : chemins et binaires mockés
-    # pour ne toucher ni /etc ni un vrai dnsmasq.
+    # The function lives in lib/dns_runtime.sh: paths and binaries are mocked
+    # so as to touch neither /etc nor a real dnsmasq.
     source "$(dirname "$BATS_TEST_FILENAME")"/../lib/dns_runtime.sh
     init_environment
     export DNSMASQ_CONF="$BATS_TEST_TMPDIR/dnsmasq.conf"
@@ -71,19 +71,18 @@ setup() {
     run reconfigure_dnsmasq_to_unbound
     [ "$status" -eq 0 ]
 
-    # L'ancien dnsmasq doit avoir été arrêté proprement (et non juste oublié)
+    # The old dnsmasq must have been stopped cleanly (not just forgotten)
     if kill -0 "$child_pid" 2>/dev/null; then
         kill -9 "$child_pid" 2>/dev/null || true
         return 1
     fi
 }
 
-# Test: Invalid configuration values are detected
-@test "ENABLE_DNS_BLOCKLIST only accepts true/false" {
+# Test: init_environment should remain non-fatal even with an invalid flag value.
+@test "init_environment does not fail on invalid ENABLE_DNS_BLOCKLIST" {
     export ENABLE_DNS_BLOCKLIST="invalid"
     run init_environment
-    # Should warn or validate
-    [ "$status" -eq 0 ]  # May not block startup, but should warn
+    [ "$status" -eq 0 ]
 }
 
 # Test: NetBird defaults are populated by init_environment

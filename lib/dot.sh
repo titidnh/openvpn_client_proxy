@@ -65,8 +65,8 @@ preload_dot_ips() {
 
         ips=""
         max_attempts=5
-        # cache valide au bootstrap -> inutile d'insister (kill switch actif:
-        # le port 53 externe est ferme, chaque tentative coute 15-60 s)
+        # valid cache at bootstrap -> no need to insist (kill switch active:
+        # external port 53 is closed, each attempt costs 15-60 s)
         if grep -q "^${host}=" "$DOT_IP_MAP_FILE" 2>/dev/null; then
             max_attempts=1
         fi
@@ -183,8 +183,8 @@ parse_dot_servers() {
 
         ips=""
         max_attempts=5
-        # cache valide au bootstrap -> inutile d'insister (kill switch actif:
-        # le port 53 externe est ferme, chaque tentative coute 15-60 s)
+        # valid cache at bootstrap -> no need to insist (kill switch active:
+        # external port 53 is closed, each attempt costs 15-60 s)
         if grep -q "^${host}=" "$DOT_IP_MAP_FILE" 2>/dev/null; then
             max_attempts=1
         fi
@@ -223,13 +223,13 @@ parse_dot_servers() {
             fi
         done
 
-        # Repli fail-safe sur le cache persistant : apres le verrouillage
-        # final le port 53 externe est bloque (mode DoT), la re-resolution
-        # directe est donc impossible lors d un redemarrage du superviseur.
-        # Ces IPs ont ete validees au bootstrap ; unbound verifie de toute
-        # facon le certificat TLS contre le hostname du forward-addr (#host).
-        # Sans ce repli, tout redemarrage de la boucle superviseur laissait
-        # DoT mort ("no valid DoT servers parsed") en boucle infinie.
+        # Fail-safe fallback to the persistent cache: after the final
+        # lockdown external port 53 is blocked (DoT mode), so direct
+        # re-resolution is impossible when the supervisor restarts.
+        # These IPs were validated at bootstrap; unbound anyway verifies the
+        # TLS certificate against the forward-addr hostname (#host).
+        # Without this fallback, every supervisor loop restart left DoT dead
+        # ("no valid DoT servers parsed") in an infinite loop.
         if [ -z "$ips" ]; then
             ips=$(grep "^${host}=" "$DOT_IP_MAP_FILE" 2>/dev/null |
                 cut -d= -f2- || true)
@@ -334,11 +334,11 @@ configure_unbound() {
         unbound-anchor \
             -a /var/lib/unbound/root.key \
             2>/dev/null || true
-        # D1 : apres le 11 octobre 2026 la zone racine n'est plus signee que
-        # par KSK-2024 (key tag 38696). Un unbound-anchor ancien (image Alpine
-        # non mise a jour) ne livre que 20326 : garantir la presence de la
-        # nouvelle ancre a CHAQUE demarrage, pas seulement au build, pour que
-        # la validation DNSSEC ne tombe pas en echec total a la bascule.
+        # D1: after October 11, 2026 the root zone is only signed by
+        # KSK-2024 (key tag 38696). An old unbound-anchor (Alpine image
+        # not updated) only delivers 20326: guarantee the presence of the
+        # new anchor at EVERY startup, not only at build, so that
+        # DNSSEC validation does not fail completely at the rollover.
         if [ -f /var/lib/unbound/root.key ] &&
            ! grep -q 38696 /var/lib/unbound/root.key 2>/dev/null; then
             sed -i '1i . IN DS 38696 8 2 683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16' \
@@ -346,9 +346,9 @@ configure_unbound() {
             log_json WARN "configure_unbound" \
                 "KSK-2024 (38696) was missing from root.key - added automatically"
         fi
-        # D2 : le chown doit venir APRES unbound-anchor, sinon root.key est
-        # cree root:root et unbound (user unbound) ne peut pas le mettre a
-        # jour (RFC 5011 - bascule KSK racine du 11 octobre 2026).
+        # D2: the chown must come AFTER unbound-anchor, otherwise root.key is
+        # created root:root and unbound (user unbound) cannot update it
+        # (RFC 5011 - root KSK rollover of October 11, 2026).
         chown unbound:unbound /var/lib/unbound/root.key 2>/dev/null || true
         chmod 644 /var/lib/unbound/root.key 2>/dev/null || true
 
@@ -399,8 +399,8 @@ forward-zone:
         done
     fi
 
-    # Read-only rootfs : la conf générée vit dans /run (tmpfs), l'ancre
-    # DNSSEC dans le volume /var/lib/unbound. /etc n'est jamais écrit.
+    # Read-only rootfs: the generated config lives in /run (tmpfs), the
+    # DNSSEC anchor in the /var/lib/unbound volume. /etc is never written.
     mkdir -p /run/unbound /var/lib/unbound
     chown -R unbound:unbound \
         /run/unbound \
@@ -428,9 +428,9 @@ server:
     harden-glue: yes
     harden-dnssec-stripped: yes
     harden-below-nxdomain: yes
-    # D5 : retirer en mode forward (forward-tls-upstream) : ces options
-    # servent a la recursion locale et ajoutent des echecs sans benefice
-    # derriere un forwarder (round 15, analyse v10, section D5).
+    # D5: remove in forward mode (forward-tls-upstream): these options
+    # serve local recursion and add failures without benefit
+    # behind a forwarder (round 15, v10 analysis, section D5).
     harden-referral-path: no
     use-caps-for-id: no
     unwanted-reply-threshold: 10000000
@@ -454,8 +454,8 @@ EOF
             >> "$conf_file"
 
         log_json INFO "configure_unbound" \
-            "blocage DNS pub/tracking actif" \
-            "fichier=${DNS_BLOCKLIST_COMPILED_UNBOUND}"
+            "ad/tracking DNS blocking active" \
+            "file=${DNS_BLOCKLIST_COMPILED_UNBOUND}"
     fi
 
     if [ "${ENABLE_DNSSEC:-false}" = "true" ] &&
@@ -652,7 +652,7 @@ restart_unbound_if_needed() {
 
         reconfigure_dnsmasq_to_unbound
 
-        # DNS_BYPASS_VPN : routes hotes a re-affirmer (no-op si desactive)
+        # DNS_BYPASS_VPN: host routes to re-assert (no-op if disabled)
         dns_bypass_install_routes
 
         log_json INFO "supervisor" \
@@ -676,7 +676,7 @@ restart_unbound_if_needed() {
 
         reconfigure_dnsmasq_to_unbound
 
-        # DNS_BYPASS_VPN : routes hotes a re-affirmer (no-op si desactive)
+        # DNS_BYPASS_VPN: host routes to re-assert (no-op if disabled)
         dns_bypass_install_routes
 
         return 1
@@ -803,10 +803,10 @@ _dot_refresh_loop() {
                             "host=${host}" \
                             "new_ip_count=$(echo "$new_ips" | wc -l)"
 
-                        # DNS_BYPASS_VPN=true : les nouvelles IPs heritent des
-                        # regles ACCEPT et des routes hotes du bypass (les
-                        # anciennes ont ete retirees par ipt_del_853 ci-dessus).
-                        # No-op si le bypass est desactive.
+                        # DNS_BYPASS_VPN=true: the new IPs inherit the ACCEPT
+                        # rules and host routes of the bypass (the old ones were
+                        # removed by ipt_del_853 above).
+                        # No-op if the bypass is disabled.
                         dns_bypass_allow_firewall
                         dns_bypass_install_routes
                     else
