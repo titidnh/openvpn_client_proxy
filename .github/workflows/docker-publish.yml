@@ -35,8 +35,6 @@ jobs:
       - name: Security regression tests
         run: bats tests/security_regression.bats
 
-      # Legacy bats suite: repaired in October 2026 (docs/SECURITY_REVIEW.md,
-      # backlog Q1) and now blocking, like the rest of the checks.
       # tests/dns_from_vpn.bats (PR #24) had been left out of this list;
       # tests/openvpn.bats guards the openvpn.sh launch regression fixed
       # alongside it (orphan fragments after the DNS_FROM_VPN block).
