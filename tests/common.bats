@@ -78,12 +78,11 @@ setup() {
     fi
 }
 
-# Test: Invalid configuration values are detected
-@test "ENABLE_DNS_BLOCKLIST only accepts true/false" {
+# Test: init_environment should remain non-fatal even with an invalid flag value.
+@test "init_environment does not fail on invalid ENABLE_DNS_BLOCKLIST" {
     export ENABLE_DNS_BLOCKLIST="invalid"
     run init_environment
-    # Should warn or validate
-    [ "$status" -eq 0 ]  # May not block startup, but should warn
+    [ "$status" -eq 0 ]
 }
 
 # Test: NetBird defaults are populated by init_environment
