@@ -1,0 +1,3 @@
+# Une ligne par CVE ignorée, avec la raison et une date de revue. Exemple :
+#
+# CVE-2099-0000  # pas de correctif amont, non exploitable (service non exposé), revoir 2027-01
