@@ -27,11 +27,11 @@ ARG TARGETARCH
 # root with NET_ADMIN). To update: read "TarballsVersion" at
 # https://pkgs.tailscale.com/stable/?mode=json then copy the contents of
 # https://pkgs.tailscale.com/stable/tailscale_<version>_<arch>.tgz.sha256
-ARG TAILSCALE_VERSION=1.102.5
-ARG TAILSCALE_SHA256_AMD64=65e6d7f19ad7e1c87d20c2a21e92f38a96795cb897af54b04536590e1c148d12
-ARG TAILSCALE_SHA256_ARM64=60d60109e33d097318c66adc1f1b4e78e528fa1c0357e8bfe82af99f21a18b89
+ARG TAILSCALE_VERSION=1.104.7
+ARG TAILSCALE_SHA256_AMD64=e56693ff74a64f2591b7e819c280635a100aae1ddfb0ef058fcd052b7cd8d16c
+ARG TAILSCALE_SHA256_ARM64=d6bed2720310b328b861f943d7b4016c5358a9bad60575eb51e8143b79068484
 # ARM32 (linux/arm/v7, older Raspberry Pi): "arm" archive from the same channel.
-ARG TAILSCALE_SHA256_ARM=18435a88651dc69cb762cdcbe4910b05d8b8c038604cb17e1492770a58e2feb0
+ARG TAILSCALE_SHA256_ARM=1c753fef45d497491081db37552b7a2a42c7932292743bf6936cb1a42b6bceb0
 
 RUN apk add --no-cache curl tar \
  && ARCH="${TARGETARCH:-amd64}" \

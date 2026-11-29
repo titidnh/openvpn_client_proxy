@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`openvpn.sh` died at startup before ever launching OpenVPN** (`config=/dev/shm/vpn.resolved.XXXXXX: No such file or directory`, exit 127): the `DNS_FROM_VPN` block (PR #24) had been inserted in the middle of the final `log_json` call, leaving `"config=…"`/`"dir=…"` as orphan command fragments. The corruption is syntactically valid — invisible to `bash -n` and shellcheck — so at runtime bash executed the fragment as a command path and `set -euo pipefail` killed the script before `exec openvpn`. The tunnel never came up and the supervisor looped on restarts. The block now runs before the restored `log_json` call; the new `tests/openvpn.bats` (9 tests) runs the script end-to-end with a stubbed `openvpn` and fails 8/9 on the corrupted version. Also added `tests/dns_from_vpn.bats` (25 tests, PR #24) to the CI bats suite, where it had been left out.
 - **`dnsmasq` blocklist format (`local=/domain.com/`, e.g. HaGeZi `dnsmasq` lists) extracted zero rules**: the parser only handled `hosts`, adblock `||domain^` and raw domain lines, so a `DNS_BLOCKLIST_URLS` entry pointing at a dnsmasq-format list was silently unapplied. The format is now parsed, and a list that still extracts zero rules (unrecognized format) logs a `WARN` instead of being silently ignored.
 
+### Changed
+- **Tailscale pinned version 1.102.5 → 1.104.7** (latest stable channel): SHA256 build args updated for amd64/arm64/arm from the official `tailscale_<version>_<arch>.tgz.sha256` endpoints. Addresses slow `tailscaled` socket startup observed with 1.102.5 (`tailscale daemon socket not ready after wait window` WARN at container start).
+
 ## [3.1.0] - 2026-11-07
 
 ### Added
