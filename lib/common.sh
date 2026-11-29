@@ -164,7 +164,8 @@ validate_environment() {
     local num_var
     for num_var in VPN_REMOTE_REFRESH_INTERVAL SKIP_HEALTHCHECK_FIRST_MINUTES \
                    DOT_IP_REFRESH_INTERVAL DNS_BLOCKLIST_REFRESH_INTERVAL \
-                   DNS_BLOCKLIST_MIN_AGE METRICS_PORT; do
+                   DNS_BLOCKLIST_MIN_AGE METRICS_PORT \
+                   HEALTHCHECK_INTERVAL; do
         if [ -n "${!num_var:-}" ]; then
             validate_number "$num_var" "${!num_var}" || validation_failed=1
         fi

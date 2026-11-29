@@ -455,8 +455,10 @@ supervise_all() {
                 fi
             fi
 
+            local hc_every=$(( ${HEALTHCHECK_INTERVAL:-60} / 10 ))
+            [ "$hc_every" -ge 1 ] || hc_every=1
             if [ "$fail" -eq 0 ] && [ "$elapsed_minutes" -ge "$SKIP_HEALTHCHECK_FIRST_MINUTES" ]; then
-                if ! run_service_healthcheck; then
+                if [ $((keepalive_cycles % hc_every)) -eq 0 ] && ! run_service_healthcheck; then
                     fail=1
                 fi
             elif [ "$elapsed_minutes" -lt "$SKIP_HEALTHCHECK_FIRST_MINUTES" ]; then

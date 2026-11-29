@@ -355,9 +355,10 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `HEALTHCHECK_IP` | `9.9.9.9` | Deprecated - no longer used. The firewall no longer opens any exception for this IP (it allowed traffic outside the tunnel). Kept for backward compatibility. |
 | `ROUTE_TEST_IP` | `9.9.9.9` | IP used to test basic routing/connectivity from inside the container. |
 | `SKIP_HEALTHCHECK_FIRST_MINUTES` | `2` | Number of minutes to skip the healthcheck after container startup. Useful to avoid false failures during initialization. |
+| `HEALTHCHECK_INTERVAL` | `60` | Supervisor healthcheck cadence in seconds. Default: 60 s. Effective minimum: 10 s (keepalive loop granularity). |
 | `TAILSCALE_RUN_DIR` | `/var/run/tailscale` | Directory where `tailscaled` creates its runtime socket (override if needed). |
 | `PROXY_TEST_HOST` | `connectivitycheck.gstatic.com` | Hostname used by the healthcheck to verify local DNS resolution. |
-| `PROXY_TEST_URL` | `http://connectivitycheck.gstatic.com/generate_204` | URL used by the healthcheck to verify HTTP proxy connectivity. |
+| `PROXY_TEST_URL` | `http://connectivitycheck.gstatic.com/generate_204` | URL used by the healthcheck to verify HTTP proxy connectivity (default target: Google Connectivity Check). |
 | `COLLECT_REAL_IP` | `false` | Capture the host's real public IP at startup (via `https://1.1.1.1/cdn-cgi/trace`) to enable leak detection (`public IP via tunnel == real IP` → error). **Disabled by default**: the request reveals your real IP to a third party at every container start. |
 | `ENABLE_DNSSEC` | `false` | Set to `true` to enable strict DNSSEC validation in unbound. Initialises the root trust anchor via `unbound-anchor`. Leave `false` for zones that are not DNSSEC-signed. |
 | `DOT_TLS_CERT_BUNDLE` | *(system CA)* | Path to a PEM bundle for TLS certificate verification of DoT servers. Defaults to Alpine's system bundle. Mount a restricted bundle for certificate pinning (e.g. `-v ./my-ca.pem:/vpn/dot-ca.pem:ro` then `DOT_TLS_CERT_BUNDLE=/vpn/dot-ca.pem`). |

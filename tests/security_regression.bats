@@ -237,6 +237,12 @@ leaky_dns_rules() {
     [ "$status" -eq 1 ]
 }
 
+@test "SEC-9: HEALTHCHECK_INTERVAL must be numeric" {
+    export HEALTHCHECK_INTERVAL='60;id'
+    run validate_environment
+    [ "$status" -eq 1 ]
+}
+
 @test "S10: validate_environment accepts the default configuration" {
     run validate_environment
     [ "$status" -eq 0 ]
