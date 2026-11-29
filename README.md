@@ -1321,6 +1321,8 @@ Both can run simultaneously (`ENABLE_TAILSCALE=true` + `ENABLE_NETBIRD=true`), b
 
 ## Docker Compose Examples
 
+> **Note:** the root `docker-compose.yml` loads an optional `.env` file via `env_file: [{path: .env, required: false}]`. The `required: false` syntax needs **Docker Compose >= 2.24** — with an older Compose, remove the `env_file:` block and keep the variables directly in the `environment:` section (or upgrade Compose).
+
 ### Minimal — OpenVPN + Proxy only
 
 ```yaml
