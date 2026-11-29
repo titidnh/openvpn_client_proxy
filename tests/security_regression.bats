@@ -517,3 +517,10 @@ leaky_dns_rules() {
     # Fail-closed: a TARGETARCH without a fingerprint must always abort.
     [ "$(grep -c -- "Unsupported TARGETARCH" "$df")" -eq 2 ]
 }
+
+@test "SEC-2: egress filter targets webproxy, never the openvpn user" {
+    setup_iptables 2>/dev/null
+    grep -q -- '--uid-owner webproxy' "$IPT_LOG"
+    run ! grep -q -- '--uid-owner vpn ' "$IPT_LOG"
+}
+
