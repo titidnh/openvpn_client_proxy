@@ -1058,6 +1058,16 @@ export HTTPS_PROXY="http://alice:s3cr3t!@127.0.0.1:3128"
 
 > ⚠️ HTTP Basic Auth transmits credentials in base64 (not encrypted). Always combine with a network-level control (localhost binding, Docker internal network) in production. Use a strong, unique password.
 
+### Secrets
+
+To avoid passing secrets as plain environment variables, use file-based inputs:
+
+- `PROXY_PASS_FILE`
+- `TAILSCALE_AUTHKEY_FILE`
+- `NETBIRD_SETUP_KEY_FILE`
+
+Each variable must point to a readable file containing only the secret value. Restrict file permissions, for example: `chmod 600 /path/to/secret.txt`.
+
 ### Without authentication — hardening options
 
 | Mitigation | How |

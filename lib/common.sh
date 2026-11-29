@@ -853,9 +853,29 @@ write_file() {
 # Initialization
 # ===========================================================================
 
+# Loads a secret from VAR_FILE into VAR, then removes it from exported env.
+# Usage: load_secret VAR
+load_secret() {
+    local var="$1" file_var="${1}_FILE" file
+    file="${!file_var:-}"
+    [ -n "$file" ] || return 0
+    if [ ! -r "$file" ]; then
+        log_json ERROR "load_secret" "secret file unreadable" "var=${file_var}"
+        return 1
+    fi
+    printf -v "$var" '%s' "$(<"$file")"
+    export -n "$var"
+    unset "$file_var"
+}
+
 # Initializes environment variables with default values
 # Usage: init_environment
 init_environment() {
+    local _v
+    for _v in PROXY_PASS TAILSCALE_AUTHKEY NETBIRD_SETUP_KEY; do
+        load_secret "$_v" || return 1
+    done
+
     # VPN configuration
     : "${VPN_TYPE:=openvpn}"
     : "${OPENVPN_ENABLED:=true}"

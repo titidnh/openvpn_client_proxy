@@ -531,3 +531,12 @@ leaky_dns_rules() {
     run ! grep -q -- '-A INPUT -s 172.18.0.2/16 -j ACCEPT' "$IPT_LOG"
 }
 
+@test "SEC-4: PROXY_PASS_FILE is loaded and not exported" {
+    printf 'S3cret.pass\n' > "$BATS_TEST_TMPDIR/pp"
+    export PROXY_PASS_FILE="$BATS_TEST_TMPDIR/pp"
+    export PROXY_PASS=""
+    load_secret PROXY_PASS
+    [ "$PROXY_PASS" = "S3cret.pass" ]
+    run bash -c 'echo "${PROXY_PASS:-unset}"'
+    [ "$output" = "unset" ]
+}

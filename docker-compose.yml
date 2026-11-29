@@ -33,6 +33,9 @@ services:
     # image: titidnh/openvpn_client_proxy:latest
     container_name: openvpn-client-proxy
     restart: unless-stopped
+    # Example (keep commented): mount a Docker secret and map it to PROXY_PASS_FILE.
+    # secrets:
+    #   - proxy_pass
     
     # ===================================================================
     # Runtime hardening (security review 2026-10)
@@ -211,7 +214,8 @@ services:
       
       # HTTP Basic proxy authentication
       # PROXY_USER: "alice"
-      # PROXY_PASS: "Passw0rd"   # [A-Za-z0-9._-] only (tinyproxy BasicAuth limit)
+      # PROXY_PASS: "change_me_with_a_strong_password"   # [A-Za-z0-9._-] only (tinyproxy BasicAuth limit)
+      # PROXY_PASS_FILE: "/run/secrets/proxy_pass"
       
       # Hardened security
       # ENABLE_METRICS: "true"                 # Prometheus metrics
@@ -281,3 +285,8 @@ volumes:
     # Cache of compiled blocklists (optional)
   unbound-anchor:
     # DNSSEC root anchor (root.key) and RFC 5011 state - persists across recreations
+
+# Example (keep commented): Docker secret source used by PROXY_PASS_FILE above.
+# secrets:
+#   proxy_pass:
+#     file: ./secrets/proxy_pass.txt
