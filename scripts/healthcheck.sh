@@ -13,7 +13,7 @@ set -euo pipefail
 # 
 # Author: Vibe Code (2026 improvement)
 # License: MIT
-# Version: 3.1.0
+# Version: 3.2.0
 # ===========================================================================
 
 

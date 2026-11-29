@@ -26,7 +26,7 @@ COMMON_SH_LOADED=true
 # ===========================================================================
 
 # Script version for tracking
-readonly SCRIPT_VERSION="3.1.0"
+readonly SCRIPT_VERSION="3.2.0"
 readonly SCRIPT_DATE="2026-10-07"
 
 # Default paths

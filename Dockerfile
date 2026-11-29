@@ -10,7 +10,7 @@
 # 
 # Author: Vibe Code (2026 improvement)
 # License: MIT
-# Version: 3.1.0
+# Version: 3.2.0
 # ===========================================================================
 
 # ===========================================================================
@@ -99,7 +99,7 @@ FROM alpine:3.24
 # ---------------------------------------------------------------------------
 LABEL org.opencontainers.image.title="openvpn-client-proxy" \
       org.opencontainers.image.description="Lightweight Docker container running an OpenVPN client, an HTTP proxy (Privoxy), and a local DNS resolver (dnsmasq) — featuring a network kill switch, DNS leak protection, optional proxy authentication, and optional Tailscale and NetBird integration." \
-      org.opencontainers.image.version="3.1.0" \
+      org.opencontainers.image.version="3.2.0" \
       org.opencontainers.image.authors="titidnh" \
       org.opencontainers.image.url="https://github.com/titidnh/openvpn_client_proxy" \
       org.opencontainers.image.licenses="MIT"

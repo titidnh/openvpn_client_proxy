@@ -1114,6 +1114,43 @@ All checks are self-contained — `nc`, `curl`, and `openvpn` are all installed 
 
 Tailscale is installed inside the image by default. The supervisor checks for `tailscaled` at startup and silently skips it if `ENABLE_TAILSCALE` is not `true`.
 
+### Connecting step by step
+
+1. **Create an auth key** in the Tailscale admin console: [login.tailscale.com/admin/settings/keys](https://login.tailscale.com/admin/settings/keys) → *Generate auth key*.
+   - Prefer a **reusable** key (a non-reusable key is consumed on its first use) and attach the tags your node needs.
+   - Auth keys **expire** (90 days by default) — set a longer expiration for a container that runs unattended.
+2. **Configure the environment** (in `.env`, see `.env.example`, or directly in `docker-compose.yml`):
+   ```sh
+   ENABLE_TAILSCALE=true
+   TAILSCALE_AUTHKEY="tskey-auth-xxxxxxxxxxxx-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   # Optional:
+   # TAILSCALE_HOSTNAME="vpn-proxy"
+   # TAILSCALE_ACCEPT_ROUTES=true          # or pass --accept-routes via TAILSCALE_FLAGS
+   # TAILSCALE_ADVERTISE_EXIT_NODE=true
+   ```
+3. **Start the container** (see [Basic Tailscale usage](#basic-tailscale-usage)). The supervisor starts `tailscaled` once the VPN tunnel is healthy and then runs `tailscale up` with the key (passed via `--auth-key=file:...`, never on a command line).
+4. **Verify the connection** from the host:
+   ```sh
+   docker exec vpn_proxy tailscale --socket=/var/run/tailscale/tailscaled.sock status
+   # → 100.x.y.z  vpn-proxy  ...   (this node)
+   # → other peers with their tailnet IPs
+
+   docker exec vpn_proxy tailscale --socket=/var/run/tailscale/tailscaled.sock status --json | grep -o '"BackendState":"[^"]*"'
+   # → "BackendState":"Running"
+
+   docker exec vpn_proxy ip -4 addr show tailscale0 | grep inet
+   # → inet 100.x.y.z/...   (the node's tailnet IP)
+   ```
+   The JSON logs show `{"component":"start_tailscale","msg":"Starting Tailscale"}` with no WARN. Then test the mesh (forwarded through the VPN tunnel by the kill switch):
+   ```sh
+   docker exec vpn_proxy ping <peer-tailnet-ip>
+   ```
+5. **Troubleshooting**:
+   - `invalid key: API key does not exist` in `/var/log/tailscaled.log` (or `/var/log/tailscale-up.log`) → the auth key is expired, revoked or wrong. Generate a new one, update `TAILSCALE_AUTHKEY`, recreate the container. The node stays in `NeedsLogin` until a valid key is used.
+   - `tailscale daemon socket not ready after wait window` → the daemon was slow to open its socket; fixed by the pinned Tailscale 1.104.7 (see CHANGELOG).
+   - Advertising an exit node: approve it in the admin console (Machines) unless the key has auto-approval.
+   - To avoid re-authenticating on every container recreation, persist the identity — see [Persist Tailscale identity](#persist-tailscale-identity).
+
 ### Basic Tailscale usage
 
 ```sh
@@ -1169,6 +1206,32 @@ volumes:
 ## NetBird Integration (Optional)
 
 [NetBird](https://netbird.io) is an open-source, WireGuard®-based mesh VPN and a self-hostable alternative to Tailscale. The `netbird` binary is installed inside the image (pinned release, SHA256-verified); the supervisor starts it in **foreground mode** only when `ENABLE_NETBIRD=true` and the VPN tunnel is healthy, and skips it silently otherwise.
+
+### Connecting step by step
+
+1. **Create a setup key** in the NetBird dashboard: *Setup Keys* → *Add Key*. Pick the peer group and an expiration; choose **reusable** if the container may be recreated (non-reusable keys are single-use and keys can expire).
+   - Self-hosted NetBird: create the key on your own management server and note its URL for `NETBIRD_MANAGEMENT_URL`.
+2. **Configure the environment** (in `.env`, see `.env.example`, or in `docker-compose.yml`) plus the runtime prerequisites (`--cap-add=NET_ADMIN`, recommended `SYS_ADMIN`/`SYS_RESOURCE`, `--device /dev/net/tun`, `/var/lib/netbird` volume, and `hostname:` to name the peer):
+   ```sh
+   ENABLE_NETBIRD=true
+   NETBIRD_SETUP_KEY="AABBCCDDEEFF-0123456789"
+   # Self-hosted only (default: NetBird cloud https://api.netbird.io:443):
+   # NETBIRD_MANAGEMENT_URL="https://netbird.example.com:443"
+   ```
+3. **Start the container** (see [Basic NetBird usage](#basic-netbird-usage)). The supervisor runs `netbird up --foreground-mode` once the VPN tunnel is healthy; the setup key is passed through the daemon's `NB_SETUP_KEY` environment variable only (never on a command line, nothing sensitive in `ps`).
+4. **Verify the connection** from the host:
+   ```sh
+   docker exec vpn_proxy netbird status
+   # → lists the peers and their connection state
+   ```
+   The container must appear in the NetBird dashboard (*Peers*) with its NetBird IP. The JSON logs show `{"component":"start_netbird","msg":"Starting NetBird"}`; the daemon log is `/var/log/netbird.log`. Then test the mesh (forwarded through the VPN tunnel by the kill switch):
+   ```sh
+   docker exec vpn_proxy ping <peer-netbird-ip>
+   ```
+5. **Troubleshooting**:
+   - Setup key rejected or expired → check `/var/log/netbird.log`, generate a new key in the dashboard, update `NETBIRD_SETUP_KEY`, recreate the container.
+   - `no setup key and no persisted state - skipping 'netbird up'` (WARN) → set `NETBIRD_SETUP_KEY`, or mount `/var/lib/netbird` so the persisted identity is reused without a key.
+   - Self-hosted: `NETBIRD_MANAGEMENT_URL` must point at your management server; the cloud default is `https://api.netbird.io:443`.
 
 ### Basic NetBird usage
 

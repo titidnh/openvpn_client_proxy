@@ -5,7 +5,7 @@
 # 
 # Author: Vibe Code (2026 improvement)
 # License: MIT
-# Version: 3.1.0
+# Version: 3.2.0
 # 
 # Usage:
 #   make build          - Build the Docker image
@@ -75,7 +75,7 @@ help:
 
 .PHONY: version
 version:
-	@echo "openvpn_client_proxy v3.1.0"
+	@echo "openvpn_client_proxy v3.2.0"
 	@echo "Author: titidnh"
 	@echo "Improvement: Vibe Code (2026)"
 	@echo "License: MIT"
@@ -119,7 +119,7 @@ build-multiarch:
 	docker buildx build \
 		--platform linux/amd64,linux/arm64,linux/arm/v7 \
 		--tag $(IMAGE_NAME):$(IMAGE_TAG) \
-		--tag $(IMAGE_NAME):3.1.0 \
+		--tag $(IMAGE_NAME):3.2.0 \
 		--push \
 		--build-arg TARGETARCH=amd64 \
 		$(if $(TAILSCALE_VERSION),--build-arg TAILSCALE_VERSION=$(TAILSCALE_VERSION),) \

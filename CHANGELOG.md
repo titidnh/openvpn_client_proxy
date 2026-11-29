@@ -9,8 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-11-29
+
 ### Added
 - **Per-blocklist rule counts in the logs**: each list is now logged individually at compile time with its source URL and extracted rule count (`rules loaded from the list`, `list=<url>`, `rules=<n>`), plus the total deduplicated count (`blocklist compiled`, with `rules_extracted` and `duplicates_and_filters`). The download step records the source URL of each cached list (`list_<n>.url`) so the compile logs can name each list.
+- **Documentation**: step-by-step connection procedures for Tailscale and NetBird added to the README integration sections — auth key / setup key creation (reusable, expiration), environment variables, container start, verification commands (`tailscale status`, `netbird status`, `BackendState`), and troubleshooting (invalid/expired key, socket wait window, persisted identity).
 
 ### Fixed
 - **`openvpn.sh` died at startup before ever launching OpenVPN** (`config=/dev/shm/vpn.resolved.XXXXXX: No such file or directory`, exit 127): the `DNS_FROM_VPN` block (PR #24) had been inserted in the middle of the final `log_json` call, leaving `"config=…"`/`"dir=…"` as orphan command fragments. The corruption is syntactically valid — invisible to `bash -n` and shellcheck — so at runtime bash executed the fragment as a command path and `set -euo pipefail` killed the script before `exec openvpn`. The tunnel never came up and the supervisor looped on restarts. The block now runs before the restored `log_json` call; the new `tests/openvpn.bats` (9 tests) runs the script end-to-end with a stubbed `openvpn` and fails 8/9 on the corrupted version. Also added `tests/dns_from_vpn.bats` (25 tests, PR #24) to the CI bats suite, where it had been left out.
@@ -228,7 +231,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/titidnh/openvpn_client_proxy/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/titidnh/openvpn_client_proxy/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/titidnh/openvpn_client_proxy/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/titidnh/openvpn_client_proxy/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/titidnh/openvpn_client_proxy/compare/v2.1.0...v3.0.0
 [2.1.0]: https://github.com/titidnh/openvpn_client_proxy/compare/v2.0.0...v2.1.0
