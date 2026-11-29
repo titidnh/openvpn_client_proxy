@@ -32,7 +32,7 @@ setup() {
     # qui le déclare (declare -gA). Un "export DOT_HOST_IP_MAP=()" créerait un
     # tableau indexé et casserait dot_ip_map_set/get ("invalid arithmetic
     # operator"). Les exports ci-dessus persistent via les défauts ":=".
-    init_environment
+    init_environment 2>/dev/null
 }
 
 teardown() {
