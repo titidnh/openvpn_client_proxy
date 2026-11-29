@@ -158,6 +158,12 @@ leaky_dns_rules() {
     grep -q -- '--user "${PROXY_RUN_USER:-vpn}"' "$REPO/scripts/start.sh"
 }
 
+@test "SEC-3: tinyproxy drops privileges" {
+    grep -q '^User tinyproxy$' "$REPO/scripts/start.sh"
+    grep -q '^Group tinyproxy$' "$REPO/scripts/start.sh"
+    run ! grep -q 'PidFile' "$REPO/scripts/start.sh"
+}
+
 # ---------------------------------------------------------------- S4 -------
 
 @test "S4: the fake python prctl capability drop is gone" {

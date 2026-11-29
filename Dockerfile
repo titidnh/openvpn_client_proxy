@@ -157,6 +157,7 @@ ENV ENABLE_TAILSCALE=false \
 # Alpine utilise addgroup / adduser au lieu de groupadd / useradd
 # ---------------------------------------------------------------------------
 RUN addgroup -S vpn && adduser -S -G vpn -H -s /sbin/nologin vpn
+RUN id tinyproxy >/dev/null 2>&1 || (addgroup -S tinyproxy && adduser -S -G tinyproxy -H -s /sbin/nologin tinyproxy)
 
 # ---------------------------------------------------------------------------
 # Paquets runtime

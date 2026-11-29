@@ -241,6 +241,7 @@ start_nginx_auth() {
     done
 
     mkdir -p /var/log/tinyproxy /run/tinyproxy
+    chown tinyproxy:tinyproxy /var/log/tinyproxy /run/tinyproxy 2>/dev/null || true
 
     # Read-only rootfs : la config générée (contient le mot de passe en
     # clair) vit dans /run (tmpfs), jamais dans /etc.
@@ -252,7 +253,8 @@ start_nginx_auth() {
 Port ${PROXY_PORT}
 Listen 0.0.0.0
 Timeout 600
-PidFile "/run/tinyproxy/tinyproxy_auth.pid"
+User tinyproxy
+Group tinyproxy
 MaxClients 100
 DisableViaHeader Yes
 LogLevel Critical

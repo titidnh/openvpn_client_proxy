@@ -68,5 +68,6 @@ Les constats ci-dessous ont été corrigés dans la PR security/hardening-2026-1
 - Binaires Tailscale téléchargés avec vérification SHA256 (anti supply-chain).
 - CI : GITHUB_TOKEN en lecture seule, publication dépendante des checks,
   ShellCheck + tests de régression sécurité bloquants.
-- Privoxy et le frontal d'authentification (tinyproxy) tournent en utilisateur
-  non privilégié ; authkey et mots de passe jamais exposés en arguments.
+- Privoxy tourne en utilisateur non privilégié ; tinyproxy est désormais
+  explicitement forcé en `User/Group tinyproxy` (SEC-3) ; authkey et mots de
+  passe jamais exposés en arguments.
