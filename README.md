@@ -1147,7 +1147,7 @@ Tailscale is installed inside the image by default. The supervisor checks for `t
    ```
 5. **Troubleshooting**:
    - `invalid key: API key does not exist` in `/var/log/tailscaled.log` (or `/var/log/tailscale-up.log`) → the auth key is expired, revoked or wrong. Generate a new one, update `TAILSCALE_AUTHKEY`, recreate the container. The node stays in `NeedsLogin` until a valid key is used.
-   - `tailscale daemon socket not ready after wait window` → the daemon was slow to open its socket; fixed by the pinned Tailscale 1.104.7 (see CHANGELOG).
+   - `tailscale daemon socket not ready after wait window` → the daemon was slow to open its socket; fixed by the pinned Tailscale 1.106.4 (see CHANGELOG).
    - Advertising an exit node: approve it in the admin console (Machines) unless the key has auto-approval.
    - To avoid re-authenticating on every container recreation, persist the identity — see [Persist Tailscale identity](#persist-tailscale-identity).
 

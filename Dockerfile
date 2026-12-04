@@ -27,11 +27,11 @@ ARG TARGETARCH
 # root with NET_ADMIN). To update: read "TarballsVersion" at
 # https://pkgs.tailscale.com/stable/?mode=json then copy the contents of
 # https://pkgs.tailscale.com/stable/tailscale_<version>_<arch>.tgz.sha256
-ARG TAILSCALE_VERSION=1.104.7
-ARG TAILSCALE_SHA256_AMD64=e56693ff74a64f2591b7e819c280635a100aae1ddfb0ef058fcd052b7cd8d16c
-ARG TAILSCALE_SHA256_ARM64=d6bed2720310b328b861f943d7b4016c5358a9bad60575eb51e8143b79068484
+ARG TAILSCALE_VERSION=1.106.4
+ARG TAILSCALE_SHA256_AMD64=b2ed0c7b6109669d690ceef57e9112a0fc24f45c5cafacdc2ae999a91d1050f1
+ARG TAILSCALE_SHA256_ARM64=60f9338104b1fef6cb1a9bfc2343ada46af245f31ec725851df267b8fa4d987d
 # ARM32 (linux/arm/v7, older Raspberry Pi): "arm" archive from the same channel.
-ARG TAILSCALE_SHA256_ARM=1c753fef45d497491081db37552b7a2a42c7932292743bf6936cb1a42b6bceb0
+ARG TAILSCALE_SHA256_ARM=6ecc5b5f00c904fb2d43c4cde328093e7fce112f3b4a844012d455dc4671550a
 
 RUN apk add --no-cache curl tar \
  && ARCH="${TARGETARCH:-amd64}" \
@@ -64,19 +64,19 @@ RUN apk add --no-cache curl tar \
 FROM alpine:3.24 AS netbird-dl
 
 ARG TARGETARCH
-ARG NETBIRD_VERSION=0.84.0
-ARG NETBIRD_SHA256_AMD64=2d570cd4edba9231bb2d71133d6d8128c19073d189ec319631ca43429b9e614e
-ARG NETBIRD_SHA256_ARM64=8099c6095ff6dfe4468ae23095c65850d5c4ae3c823492e73574984d3553816e
+ARG NETBIRD_VERSION=0.84.1
+ARG NETBIRD_SHA256_AMD64=f15fa32026307d58e41f8a7905d5f5448f902b3cb9af912f807fcc90aba18ded
+ARG NETBIRD_SHA256_ARM64=e5d5fd19c1ae05d1028b25759abd607754ea0f55377971f80ab9ac1818998ad8
 # ARM32 (linux/arm/v7): NetBird does not publish an "arm" asset for the main
 # binary; the linux_armv6 asset (GOARM=6, fingerprint below) is used instead -
 # a GOARM=6 binary runs natively on any armv7 CPU (Raspberry Pi 2/3/4 on a
 # 32-bit OS, etc.). NB_ASSET_ARCH handles the arch mapping.
-# NetBird 0.84.0 note: the CLI reorganization (flags scoped per command, env
+# NetBird 0.84.1 note (management-side patch, client CLI unchanged): the CLI reorganization (flags scoped per command, env
 # vars read only for the flags of the executed command) keeps this image's
 # invocation compatible - `netbird up --foreground-mode` still exists and
 # `up` still honors NB_SETUP_KEY / NB_MANAGEMENT_URL (verified in the
-# v0.84.0 source: client/cmd/root.go SetFlagsFromEnvVars).
-ARG NETBIRD_SHA256_ARM=c31d6496120b42a723e338d2a8444e7d0fc242a18697f1a098e0872812abb0e7
+# v0.84.0 source, re-verified at the v0.84.1 tag: same flag, client/cmd/root.go still calls SetFlagsFromEnvVars).
+ARG NETBIRD_SHA256_ARM=ab78146867fd23e191512a3a5324c0c39eb2d3519248edb0571caf2d2078d9a5
 
 RUN apk add --no-cache curl tar \
  && ARCH="${TARGETARCH:-amd64}" \
