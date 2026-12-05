@@ -20,7 +20,7 @@
 # Using a dedicated stage avoids including the build tool in the final
 # image and lets BuildKit cache the download layer independently.
 # ===========================================================================
-FROM alpine:3.24 AS tailscale-dl
+FROM alpine:3.25 AS tailscale-dl
 
 ARG TARGETARCH
 # S6: pinned version + verified SHA256 fingerprint (the binaries run as
@@ -61,7 +61,7 @@ RUN apk add --no-cache curl tar \
 # https://github.com/netbirdio/netbird/releases (asset
 # netbird_<version>_checksums.txt) then copy the matching value.
 # ===========================================================================
-FROM alpine:3.24 AS netbird-dl
+FROM alpine:3.25 AS netbird-dl
 
 ARG TARGETARCH
 ARG NETBIRD_VERSION=0.84.1
@@ -97,7 +97,7 @@ RUN apk add --no-cache curl tar \
 # ===========================================================================
 # Stage 3 - Final image
 # ===========================================================================
-FROM alpine:3.24
+FROM alpine:3.25
 
 # ---------------------------------------------------------------------------
 # Image metadata
@@ -160,7 +160,8 @@ ENV ENABLE_TAILSCALE=false \
 # System user
 # Alpine uses addgroup / adduser instead of groupadd / useradd
 # ---------------------------------------------------------------------------
-RUN addgroup -S vpn && adduser -S -G vpn -H -s /sbin/nologin vpn
+RUN addgroup -S vpn && adduser -S -G vpn -H -s /sbin/nologin vpn \
+ && addgroup -S webproxy && adduser -S -G webproxy -H -s /sbin/nologin webproxy
 RUN id tinyproxy >/dev/null 2>&1 || (addgroup -S tinyproxy && adduser -S -G tinyproxy -H -s /sbin/nologin tinyproxy)
 
 # ---------------------------------------------------------------------------
@@ -249,7 +250,7 @@ COPY --chmod=0755 lib/selftest.sh     /usr/local/lib/selftest.sh
 RUN find /usr/local/bin /usr/local/lib /start.sh -type f \( -name '*.sh' -o -name 'start.sh' \) -exec sed -i 's/\r$//' {} \; 2>/dev/null || true
 
 # Copy the Privoxy configuration and filter files
-COPY --chown=vpn:vpn \
+COPY --chown=webproxy:webproxy \
      config/privoxy/privoxy.config \
      config/privoxy/default.action \
      config/privoxy/default.filter \

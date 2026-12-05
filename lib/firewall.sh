@@ -296,7 +296,7 @@ setup_proxy_egress_filter() {
         return 0
     fi
 
-    local user="${PROXY_RUN_USER:-vpn}"
+    local user="${PROXY_RUN_USER:-webproxy}"
     local net
 
     iptables -N PROXY_EGRESS 2>/dev/null || iptables -F PROXY_EGRESS
@@ -324,7 +324,7 @@ setup_proxy_egress_filter() {
 setup_proxy_egress_filter_v6() {
     [ "${PROXY_ALLOW_PRIVATE_NETWORKS:-false}" = "true" ] && return 0
 
-    local user="${PROXY_RUN_USER:-vpn}"
+    local user="${PROXY_RUN_USER:-webproxy}"
     local net
 
     ipt6 -N PROXY_EGRESS 2>/dev/null || ipt6 -F PROXY_EGRESS
@@ -724,7 +724,7 @@ setup_iptables() {
     iptables -A INPUT -i lo -j ACCEPT
 
     if [ -n "$docker_network" ]; then
-        iptables -A INPUT -s "$docker_network" -j ACCEPT
+        iptables -A INPUT -s "$docker_network" -p tcp --dport "$PROXY_PORT" -j ACCEPT
     fi
 
     # External proxy access (if explicitly enabled)
@@ -966,7 +966,7 @@ setup_ip6tables() {
     ipt6 -A INPUT -i lo -j ACCEPT
 
     if [ -n "$docker6_network" ]; then
-        ipt6 -A INPUT -s "$docker6_network" -j ACCEPT
+        ipt6 -A INPUT -s "$docker6_network" -p tcp --dport "$PROXY_PORT" -j ACCEPT
     fi
 
     # External proxy access (if explicitly enabled)

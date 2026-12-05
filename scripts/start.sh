@@ -179,7 +179,7 @@ start_privoxy() {
     # also used by the PROXY_EGRESS iptables filter (setup_proxy_egress_filter).
     /usr/sbin/privoxy \
         --no-daemon \
-        --user "${PROXY_RUN_USER:-vpn}" \
+        --user "${PROXY_RUN_USER:-webproxy}" \
         "$PRIVOXY_CONF" &
 
     SERVICE_PIDS["privoxy"]=$!

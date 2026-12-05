@@ -29,10 +29,17 @@
 
 services:
   openvpn-proxy:
-    build: .
-    # image: titidnh/openvpn_client_proxy:latest
+    image: titidnh/openvpn_client_proxy:${IMAGE_TAG:-latest}
+    # build: .   # uncomment to build locally
     container_name: openvpn-client-proxy
     restart: unless-stopped
+    # Docker Compose >= 2.24 supports optional env_file entries with required:false.
+    env_file:
+      - path: .env
+        required: false
+    # Example (keep commented): mount a Docker secret and map it to PROXY_PASS_FILE.
+    # secrets:
+    #   - proxy_pass
     
     # ===================================================================
     # Runtime hardening (security review 2026-10)
@@ -47,13 +54,14 @@ services:
     # /run (dnsmasq, unbound, privoxy, tinyproxy, VPN_PUSHED_DNS_FILE), the
     # metrics in /var/tmp, the daemon logs in /var/log - persistent data
     # stays in the named volumes below.
-    # /tmp is covered by the blocklist-cache volume (do not stack a
-    # tmpfs AND a volume on the same path). To return to the previous
-    # behavior: read_only: false.
+    # /tmp is mounted as tmpfs (ephemeral runtime state); blocklist cache
+    # persists in /var/cache/vpn-proxy via the named volume below.
+    # To return to the previous behavior: read_only: false.
     # docker run equivalent:
     #   --read-only --tmpfs /run --tmpfs /var/tmp --tmpfs /var/log
     read_only: true
     tmpfs:
+      - /tmp
       - /run
       - /var/tmp
       - /var/log
@@ -128,7 +136,7 @@ services:
       # Persistent NetBird data (peer identity)
       - netbird-data:/var/lib/netbird
       # Blocklist cache (optional)
-      - blocklist-cache:/tmp
+      - blocklist-cache:/var/cache/vpn-proxy
       # D2: persistent DNSSEC root anchor (root.key) and RFC 5011 state -
       # without a volume, each container recreation starts from zero.
       - unbound-anchor:/var/lib/unbound
@@ -139,7 +147,7 @@ services:
     ports:
       # HTTP proxy: default 127.0.0.1:3128 (localhost only)
       # Change to "3128:3128" for external access (with auth recommended)
-      - "127.0.0.1:3128:3128"
+      - "127.0.0.1:${PROXY_PORT:-3128}:${PROXY_PORT:-3128}"
       
       # Prometheus metrics - loopback inside the container by default
       # (METRICS_BIND=127.0.0.1). Two access options:
@@ -154,16 +162,16 @@ services:
       # PROFILE: DEFAULT (STANDARD - Uncomment this section)
       # =================================================================
       # Plain DNS via dnsmasq (no encryption)
-      ENABLE_DOT: "false"
-      DNS_SERVER_1: "94.140.14.14"      # AdGuard Default (ads only)
-      DNS_SERVER_2: "94.140.15.15"
+      ENABLE_DOT: "${ENABLE_DOT:-false}"
+      DNS_SERVER_1: "${DNS_SERVER_1:-94.140.14.14}"      # AdGuard Default (ads only)
+      DNS_SERVER_2: "${DNS_SERVER_2:-94.140.15.15}"
 
       # VPN bypass for local DNS: "false" (default) = all DNS goes through
       # the VPN tunnel (recommended with a public DNS). "true" = the DNS
       # servers (DNS_SERVER_1/2 in classic mode, DoT/DoH servers in DoT mode)
       # are reached via the local network (eth0) instead of the tunnel - only
       # for a LOCAL resolver (router DNS, LAN Pi-hole).
-      DNS_BYPASS_VPN: "false"
+      DNS_BYPASS_VPN: "${DNS_BYPASS_VPN:-false}"
 
       # VPN provider DNS: "true" = once the tunnel is up, dnsmasq switches
       # to the DNS pushed by the provider (OpenVPN dhcp-option or DNS line of
@@ -172,17 +180,21 @@ services:
       DNS_FROM_VPN: "false"
       
       # DNS Blocklist disabled
-      ENABLE_DNS_BLOCKLIST: "false"
+      ENABLE_DNS_BLOCKLIST: "${ENABLE_DNS_BLOCKLIST:-false}"
+      DNS_BLOCKLIST_RAW_DIR: /var/cache/vpn-proxy/raw
+      DNS_BLOCKLIST_COMPILED_DNSMASQ: /var/cache/vpn-proxy/dnsmasq.conf
+      DNS_BLOCKLIST_COMPILED_UNBOUND: /var/cache/vpn-proxy/unbound.conf
+      DNS_BLOCKLIST_STATE_FILE: /var/cache/vpn-proxy/last_download
       
       # No proxy authentication
-      PROXY_USER: ""
-      PROXY_PASS: ""
+      PROXY_USER: "${PROXY_USER:-}"
+      PROXY_PASS: "${PROXY_PASS:-}"
       
       # Optional features
-      ENABLE_METRICS: "false"
-      ENABLE_TAILSCALE: "false"
-      ENABLE_NETBIRD: "false"
-      ENABLE_DNSSEC: "false"
+      ENABLE_METRICS: "${ENABLE_METRICS:-false}"
+      ENABLE_TAILSCALE: "${ENABLE_TAILSCALE:-false}"
+      ENABLE_NETBIRD: "${ENABLE_NETBIRD:-false}"
+      ENABLE_DNSSEC: "${ENABLE_DNSSEC:-false}"
 
       # Periodic re-resolution of VPN remotes ("pinned IPs" debt)
       # 3600 = every hour; 0 = disable
@@ -211,7 +223,8 @@ services:
       
       # HTTP Basic proxy authentication
       # PROXY_USER: "alice"
-      # PROXY_PASS: "Passw0rd"   # [A-Za-z0-9._-] only (tinyproxy BasicAuth limit)
+      # PROXY_PASS: "change_me_with_a_strong_password"   # [A-Za-z0-9._-] only (tinyproxy BasicAuth limit)
+      # PROXY_PASS_FILE: "/run/secrets/proxy_pass"
       
       # Hardened security
       # ENABLE_METRICS: "true"                 # Prometheus metrics
@@ -245,31 +258,31 @@ services:
       # =================================================================
 
       # Settings common to both profiles
-      PROXY_PORT: "3128"
+      PROXY_PORT: "${PROXY_PORT:-3128}"
       # Security review 2026-10: openvpn process privilege drop
       # after creating the tun device (--user vpn --group vpn in openvpn.sh).
       # "false" to disable (e.g. VPN config with up/down scripts
       # requiring root, or historical behavior).
-      OPENVPN_DROP_PRIVILEGES: "true"
+      OPENVPN_DROP_PRIVILEGES: "${OPENVPN_DROP_PRIVILEGES:-true}"
       # "true" requires PROXY_USER/PROXY_PASS (the container refuses to
       # start otherwise). Explicit opt-out for an open proxy without auth:
       # ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY: "true"
-      ALLOW_EXTERNAL_PROXY_ACCESS: "false"
+      ALLOW_EXTERNAL_PROXY_ACCESS: "${ALLOW_EXTERNAL_PROXY_ACCESS:-false}"
       # Explicit bypass of the guardrail above (OPEN proxy without auth).
       # Uncomment only with full knowledge of the consequences.
       # ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY: "false"
       # "true" = the proxy may reach LAN / Docker host / tailnet (blocked by default)
-      PROXY_ALLOW_PRIVATE_NETWORKS: "false"
+      PROXY_ALLOW_PRIVATE_NETWORKS: "${PROXY_ALLOW_PRIVATE_NETWORKS:-false}"
       HEALTHCHECK_IP: "9.9.9.9"
       ROUTE_TEST_IP: "9.9.9.9"
       PROXY_TEST_HOST: "connectivitycheck.gstatic.com"
       PROXY_TEST_URL: "http://connectivitycheck.gstatic.com/generate_204"
       SKIP_HEALTHCHECK_FIRST_MINUTES: "2"
       TAILSCALE_RUN_DIR: "/var/lib/tailscale"
-      TAILSCALE_HOSTNAME: "openvpn-proxy"
-      TAILSCALE_ACCEPT_ROUTES: "false"
-      TAILSCALE_ADVERTISE_EXIT_NODE: "false"
-      TAILSCALE_FLAGS: ""
+      TAILSCALE_HOSTNAME: "${TAILSCALE_HOSTNAME:-openvpn-proxy}"
+      TAILSCALE_ACCEPT_ROUTES: "${TAILSCALE_ACCEPT_ROUTES:-false}"
+      TAILSCALE_ADVERTISE_EXIT_NODE: "${TAILSCALE_ADVERTISE_EXIT_NODE:-false}"
+      TAILSCALE_FLAGS: "${TAILSCALE_FLAGS:-}"
 
 # Volumes for persistent data
 volumes:
@@ -281,3 +294,8 @@ volumes:
     # Cache of compiled blocklists (optional)
   unbound-anchor:
     # DNSSEC root anchor (root.key) and RFC 5011 state - persists across recreations
+
+# Example (keep commented): Docker secret source used by PROXY_PASS_FILE above.
+# secrets:
+#   proxy_pass:
+#     file: ./secrets/proxy_pass.txt

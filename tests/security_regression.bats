@@ -155,7 +155,13 @@ leaky_dns_rules() {
 }
 
 @test "S3: privoxy is started as an unprivileged user" {
-    grep -q -- '--user "${PROXY_RUN_USER:-vpn}"' "$REPO/scripts/start.sh"
+    grep -q -- '--user "${PROXY_RUN_USER:-webproxy}"' "$REPO/scripts/start.sh"
+}
+
+@test "SEC-1: privoxy and openvpn do not share a user" {
+    grep -q 'PROXY_RUN_USER:=webproxy' "$REPO/lib/common.sh"
+    run ! grep -q 'PROXY_RUN_USER' "$REPO/scripts/openvpn.sh"
+    grep -q -- '--user vpn' "$REPO/scripts/openvpn.sh"
 }
 
 @test "SEC-3: tinyproxy drops privileges" {
@@ -227,6 +233,12 @@ leaky_dns_rules() {
 
 @test "S10: validate_environment rejects non-numeric intervals" {
     export VPN_REMOTE_REFRESH_INTERVAL='1;id'
+    run validate_environment
+    [ "$status" -eq 1 ]
+}
+
+@test "SEC-9: HEALTHCHECK_INTERVAL must be numeric" {
+    export HEALTHCHECK_INTERVAL='60;id'
     run validate_environment
     [ "$status" -eq 1 ]
 }
@@ -303,6 +315,7 @@ leaky_dns_rules() {
     local sec
     for sec in false true; do
         ENABLE_DNSSEC="$sec"
+        # shellcheck disable=SC2218
         configure_dnsmasq
         grep -q "conf-file=${DNS_BLOCKLIST_COMPILED_DNSMASQ}" "$DNSMASQ_CONF"
     done
@@ -509,4 +522,27 @@ leaky_dns_rules() {
     grep -qF -- 'netbird_${NETBIRD_VERSION}_linux_${NB_ASSET_ARCH}.tar.gz' "$df"
     # Fail-closed: a TARGETARCH without a fingerprint must always abort.
     [ "$(grep -c -- "Unsupported TARGETARCH" "$df")" -eq 2 ]
+}
+
+@test "SEC-2: egress filter targets webproxy, never the openvpn user" {
+    setup_iptables 2>/dev/null
+    grep -q -- '--uid-owner webproxy' "$IPT_LOG"
+    run ! grep -q -- '--uid-owner vpn ' "$IPT_LOG"
+}
+
+@test "SEC-5: docker network may only reach the proxy port" {
+    ip() { echo "2: eth0    inet 172.18.0.2/16 brd 172.18.255.255 scope global eth0"; }
+    setup_iptables 2>/dev/null
+    grep -q -- '-A INPUT -s 172.18.0.2/16 -p tcp --dport 3128 -j ACCEPT' "$IPT_LOG"
+    run ! grep -q -- '-A INPUT -s 172.18.0.2/16 -j ACCEPT' "$IPT_LOG"
+}
+
+@test "SEC-4: PROXY_PASS_FILE is loaded and not exported" {
+    printf 'S3cret.pass\n' > "$BATS_TEST_TMPDIR/pp"
+    export PROXY_PASS_FILE="$BATS_TEST_TMPDIR/pp"
+    export PROXY_PASS=""
+    load_secret PROXY_PASS
+    [ "$PROXY_PASS" = "S3cret.pass" ]
+    run bash -c 'echo "${PROXY_PASS:-unset}"'
+    [ "$output" = "unset" ]
 }
