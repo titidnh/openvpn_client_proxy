@@ -164,7 +164,8 @@ validate_environment() {
     local num_var
     for num_var in VPN_REMOTE_REFRESH_INTERVAL SKIP_HEALTHCHECK_FIRST_MINUTES \
                    DOT_IP_REFRESH_INTERVAL DNS_BLOCKLIST_REFRESH_INTERVAL \
-                   DNS_BLOCKLIST_MIN_AGE METRICS_PORT; do
+                   DNS_BLOCKLIST_MIN_AGE METRICS_PORT \
+                   HEALTHCHECK_INTERVAL; do
         if [ -n "${!num_var:-}" ]; then
             validate_number "$num_var" "${!num_var}" || validation_failed=1
         fi
@@ -756,7 +757,7 @@ configure_privoxy_auth() {
     # wide for reading (644): the Privoxy config contains no secret
     # (auth is handled by tinyproxy) and stat() requires traversing the
     # directory - a mode too strict makes the daemon startup fail.
-    chown "${PROXY_RUN_USER:-vpn}":"${PROXY_RUN_USER:-vpn}" "$PRIVOXY_CONF" 2>/dev/null || true
+    chown "${PROXY_RUN_USER:-webproxy}":"${PROXY_RUN_USER:-webproxy}" "$PRIVOXY_CONF" 2>/dev/null || true
     chmod 644 "$PRIVOXY_CONF" 2>/dev/null || true
     chmod a+rx "$(dirname "$PRIVOXY_CONF")" 2>/dev/null || true
     log_json DEBUG "configure_privoxy_auth" \
@@ -853,9 +854,29 @@ write_file() {
 # Initialization
 # ===========================================================================
 
+# Loads a secret from VAR_FILE into VAR, then removes it from exported env.
+# Usage: load_secret VAR
+load_secret() {
+    local var="$1" file_var="${1}_FILE" file
+    file="${!file_var:-}"
+    [ -n "$file" ] || return 0
+    if [ ! -r "$file" ]; then
+        log_json ERROR "load_secret" "secret file unreadable" "var=${file_var}"
+        return 1
+    fi
+    printf -v "$var" '%s' "$(<"$file")"
+    export -n "$var"
+    unset "$file_var"
+}
+
 # Initializes environment variables with default values
 # Usage: init_environment
 init_environment() {
+    local _v
+    for _v in PROXY_PASS TAILSCALE_AUTHKEY NETBIRD_SETUP_KEY; do
+        load_secret "$_v" || return 1
+    done
+
     # VPN configuration
     : "${VPN_TYPE:=openvpn}"
     : "${OPENVPN_ENABLED:=true}"
@@ -936,7 +957,7 @@ init_environment() {
     
     # Security
     : "${DROP_CAPS:=false}"
-    : "${PROXY_RUN_USER:=vpn}"
+    : "${PROXY_RUN_USER:=webproxy}"
     : "${PROXY_ALLOW_PRIVATE_NETWORKS:=false}"
     : "${ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY:=false}"
     

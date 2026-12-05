@@ -355,9 +355,10 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `HEALTHCHECK_IP` | `9.9.9.9` | Deprecated - no longer used. The firewall no longer opens any exception for this IP (it allowed traffic outside the tunnel). Kept for backward compatibility. |
 | `ROUTE_TEST_IP` | `9.9.9.9` | IP used to test basic routing/connectivity from inside the container. |
 | `SKIP_HEALTHCHECK_FIRST_MINUTES` | `2` | Number of minutes to skip the healthcheck after container startup. Useful to avoid false failures during initialization. |
+| `HEALTHCHECK_INTERVAL` | `60` | Supervisor healthcheck cadence in seconds. Default: 60 s. Effective minimum: 10 s (keepalive loop granularity). |
 | `TAILSCALE_RUN_DIR` | `/var/run/tailscale` | Directory where `tailscaled` creates its runtime socket (override if needed). |
 | `PROXY_TEST_HOST` | `connectivitycheck.gstatic.com` | Hostname used by the healthcheck to verify local DNS resolution. |
-| `PROXY_TEST_URL` | `http://connectivitycheck.gstatic.com/generate_204` | URL used by the healthcheck to verify HTTP proxy connectivity. |
+| `PROXY_TEST_URL` | `http://connectivitycheck.gstatic.com/generate_204` | URL used by the healthcheck to verify HTTP proxy connectivity (default target: Google Connectivity Check). |
 | `COLLECT_REAL_IP` | `false` | Capture the host's real public IP at startup (via `https://1.1.1.1/cdn-cgi/trace`) to enable leak detection (`public IP via tunnel == real IP` → error). **Disabled by default**: the request reveals your real IP to a third party at every container start. |
 | `ENABLE_DNSSEC` | `false` | Set to `true` to enable strict DNSSEC validation in unbound. Initialises the root trust anchor via `unbound-anchor`. Leave `false` for zones that are not DNSSEC-signed. |
 | `DOT_TLS_CERT_BUNDLE` | *(system CA)* | Path to a PEM bundle for TLS certificate verification of DoT servers. Defaults to Alpine's system bundle. Mount a restricted bundle for certificate pinning (e.g. `-v ./my-ca.pem:/vpn/dot-ca.pem:ro` then `DOT_TLS_CERT_BUNDLE=/vpn/dot-ca.pem`). |
@@ -1058,6 +1059,16 @@ export HTTPS_PROXY="http://alice:s3cr3t!@127.0.0.1:3128"
 
 > ⚠️ HTTP Basic Auth transmits credentials in base64 (not encrypted). Always combine with a network-level control (localhost binding, Docker internal network) in production. Use a strong, unique password.
 
+### Secrets
+
+To avoid passing secrets as plain environment variables, use file-based inputs:
+
+- `PROXY_PASS_FILE`
+- `TAILSCALE_AUTHKEY_FILE`
+- `NETBIRD_SETUP_KEY_FILE`
+
+Each variable must point to a readable file containing only the secret value. Restrict file permissions, for example: `chmod 600 /path/to/secret.txt`.
+
 ### Without authentication — hardening options
 
 | Mitigation | How |
@@ -1331,6 +1342,8 @@ On post-quantum security: Tailscale >= 1.106 protects tunnels automatically, whi
 ---
 
 ## Docker Compose Examples
+
+> **Note:** the root `docker-compose.yml` loads an optional `.env` file via `env_file: [{path: .env, required: false}]`. The `required: false` syntax needs **Docker Compose >= 2.24** — with an older Compose, remove the `env_file:` block and keep the variables directly in the `environment:` section (or upgrade Compose).
 
 ### Minimal — OpenVPN + Proxy only
 

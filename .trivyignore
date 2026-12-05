@@ -1,0 +1,18 @@
+# Une ligne par CVE ignorée, avec la raison et une date de revue. Exemple :
+#
+# CVE-2099-0000  # pas de correctif amont, non exploitable (service non exposé), revoir 2027-01
+
+# NetBird 0.84.1 (binaire Go épinglé) : les correctifs existent côté modules mais aucune
+# release netbird ne les embarque encore (vérifié 2026-12-05 sur netbird main : grpc v1.85.0,
+# x/net v0.60.0, pion/dtls/v3 v3.0.9). Les findings pion/dtls v2 sans correctif sont
+# automatiquement sautés par ignore-unfixed. À retirer au re-pinage du prochain release
+# netbird (>= 0.85) puis re-scanner. Revoir 2027-01.
+CVE-2026-135388
+CVE-2026-135389
+CVE-2026-135390
+CVE-2026-135392
+CVE-2026-78661
+CVE-2026-78669
+CVE-2026-84304
+CVE-2026-84445
+GHSA-hrxh-6v49-42gf
