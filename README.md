@@ -54,7 +54,7 @@
 | 🐳 **Multi-arch** | Docker image published for `linux/amd64`, `linux/arm64` and `linux/arm/v7` (ARM32v7 — older Raspberry Pi models) |
 | 🔗 **Tailscale Exit Node** | Optional — route your entire Tailscale network through the VPN tunnel |
 | 🔗 **NetBird Integration** | Optional — join a [NetBird](https://netbird.io) network (open-source, self-hostable Tailscale alternative) and route it through the VPN tunnel |
-| 📦 **Minimal Image** | Based on `alpine:3.24` — minimal footprint, multi-stage build isolates the Tailscale and NetBird binaries |
+| 📦 **Minimal Image** | Based on `alpine:3.25` — minimal footprint, multi-stage build isolates the Tailscale and NetBird binaries |
 | 🔐 **DNS-over-TLS** | Optional — all DNS queries encrypted via `unbound` → DoT upstream (port 853). Blocks plain DNS port 53 leaks when enabled. |
 | 🔒 **DNSSEC Validation** | Optional (`ENABLE_DNSSEC=true`) — strict DNSSEC validation via unbound with auto-managed root trust anchor |
 | 📌 **DoT Cert Pinning** | Mount a custom CA bundle (`DOT_TLS_CERT_BUNDLE`) to restrict which TLS certificates are accepted for DoT connections |

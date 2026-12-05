@@ -20,7 +20,7 @@
 # Using a dedicated stage avoids including the build tool in the final
 # image and lets BuildKit cache the download layer independently.
 # ===========================================================================
-FROM alpine:3.24 AS tailscale-dl
+FROM alpine:3.25 AS tailscale-dl
 
 ARG TARGETARCH
 # S6: pinned version + verified SHA256 fingerprint (the binaries run as
@@ -61,7 +61,7 @@ RUN apk add --no-cache curl tar \
 # https://github.com/netbirdio/netbird/releases (asset
 # netbird_<version>_checksums.txt) then copy the matching value.
 # ===========================================================================
-FROM alpine:3.24 AS netbird-dl
+FROM alpine:3.25 AS netbird-dl
 
 ARG TARGETARCH
 ARG NETBIRD_VERSION=0.84.1
@@ -97,7 +97,7 @@ RUN apk add --no-cache curl tar \
 # ===========================================================================
 # Stage 3 - Final image
 # ===========================================================================
-FROM alpine:3.24
+FROM alpine:3.25
 
 # ---------------------------------------------------------------------------
 # Image metadata
