@@ -2,26 +2,20 @@
 #
 # CVE-2099-0000  # pas de correctif amont, non exploitable (service non exposé), revoir 2027-01
 
-# NetBird 0.85.0 (binaire Go épinglé) : la release embarque grpc v1.85.0 et x/net v0.60.0
-# et ne link plus pion/dtls v2 - CVE-2026-84304/-84445, GHSA-hrxh-6v49-42gf et CVE-2026-78669
-# sont effacées et retirées de cette liste le 2026-12-12. Restent deux chantiers amont (vérifiés
-# au tag v0.85.0) : pion/dtls v3 toujours v3.0.9 (correctif 3.1.13/3.1.14 non embarqué) et
-# x/net v0.60.0 < 0.62.0 pour CVE-2026-78661. À retirer au re-pinage du prochain release
+# NetBird 0.85.0 (binaire Go épinglé) : correctifs publiés côté modules mais non embarqués
+# au tag v0.85.0 (vérifié le 2026-12-12). À retirer au re-pinage du prochain release
 # netbird puis re-scanner. Revoir 2027-01.
+# - pion/dtls/v3 v3.0.9 (correctif 3.1.13/3.1.14)
 CVE-2026-135388
 CVE-2026-135389
 CVE-2026-135390
 CVE-2026-135392
+# - golang.org/x/net v0.60.0 (correctif 0.62.0)
 CVE-2026-78661
-
-# NetBird 0.85.0 : klauspost/compress v1.18.7 (indirect) - CVE-2026-116591 (DoS via
-# entree zstd malicieuse, correctif 1.20.2) : aucune release netbird n'embarque le
-# correctif (verifie au tag v0.85.0 ET sur netbird main le 2026-12-12 : toujours v1.18.7).
-# A retirer au re-pinage du prochain release netbird puis re-scanner. Revoir 2027-01.
+# - klauspost/compress v1.18.7 (correctif 1.20.2, absent même de netbird main au 2026-12-12)
 CVE-2026-116591
 
-# Alpine 3.25 : unbound 1.26.2-r0 - CVE-2026-129515 (crash du resolveur via reponse DNS
-# malicieuse, correctif 1.26.3-r0 annonce en 3.25-main). Au build du 2026-12-12 le CDN
-# servait encore 1.26.2-r0 : entree datee pour garder la CI verte, retirer des qu'un
-# rebuild ramasse 1.26.3-r0 (l'entree devient inerte). Revoir 2027-01.
+# Alpine 3.25 : unbound 1.26.2-r0, correctif 1.26.3-r0 annoncé en 3.25-main mais pas
+# encore servi par le CDN au build du 2026-12-12. Entrée transitoire : à retirer dès
+# qu'un rebuild ramasse 1.26.3-r0 (elle devient inerte seule). Revoir 2027-01.
 CVE-2026-129515
