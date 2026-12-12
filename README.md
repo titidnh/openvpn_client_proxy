@@ -1158,7 +1158,7 @@ Tailscale is installed inside the image by default. The supervisor checks for `t
    ```
 5. **Troubleshooting**:
    - `invalid key: API key does not exist` in `/var/log/tailscaled.log` (or `/var/log/tailscale-up.log`) → the auth key is expired, revoked or wrong. Generate a new one, update `TAILSCALE_AUTHKEY`, recreate the container. The node stays in `NeedsLogin` until a valid key is used.
-   - `tailscale daemon socket not ready after wait window` → the daemon was slow to open its socket; fixed by the pinned Tailscale 1.106.4 (see CHANGELOG).
+   - `tailscale daemon socket not ready after wait window` → the daemon was slow to open its socket; fixed by the pinned Tailscale 1.106.5 (see CHANGELOG).
    - Advertising an exit node: approve it in the admin console (Machines) unless the key has auto-approval.
    - To avoid re-authenticating on every container recreation, persist the identity — see [Persist Tailscale identity](#persist-tailscale-identity).
 
@@ -1214,7 +1214,7 @@ volumes:
 
 ### Post-quantum tunnel encryption
 
-Since the pinned **Tailscale 1.106.4**, device-to-device tunnels get post-quantum protection out of the box: when **both peers run v1.106 or later**, the WireGuard handshake automatically adds an ephemeral **ML-KEM-768** key agreement on top of the standard X25519 exchange (hybrid Noise IKhfs handshake). No configuration is needed; session keys stay confidential unless an attacker breaks both WireGuard and ML-KEM-768, which protects recorded traffic against "harvest now, decrypt later" attacks.
+Since the pinned **Tailscale 1.106.5**, device-to-device tunnels get post-quantum protection out of the box: when **both peers run v1.106 or later**, the WireGuard handshake automatically adds an ephemeral **ML-KEM-768** key agreement on top of the standard X25519 exchange (hybrid Noise IKhfs handshake). No configuration is needed; session keys stay confidential unless an attacker breaks both WireGuard and ML-KEM-768, which protects recorded traffic against "harvest now, decrypt later" attacks.
 
 - **Requirement:** every device in the tailnet must run Tailscale >= 1.106. A connection with an older peer silently falls back to the standard WireGuard handshake (still classically secure, but not post-quantum).
 - Still classical for now: the connection to the Tailscale coordination server, `tailscale cert` certificates, and Tailnet Lock signatures.
