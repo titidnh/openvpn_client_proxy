@@ -1320,24 +1320,24 @@ Mount `/var/lib/netbird` so the peer doesn't re-register on every container recr
 
 ### Post-quantum tunnel encryption (opt-in)
 
-The pinned **NetBird 0.84.1** supports quantum-resistant point-to-point tunnels, but this is **opt-in** and still experimental upstream:
-
-- **Rosenpass** (embedded in the client since v0.25.4): post-quantum key exchange that generates and rotates WireGuard pre-shared keys every 2 minutes. Enable it through `NETBIRD_FLAGS` (the flags are appended to `netbird up` by the supervisor):
+The pinned **NetBird 0.85.0** ships the native, opt-in **ML-KEM key exchange** that upstream announced as the replacement for Rosenpass: the peers derive the WireGuard pre-shared key from a hybrid **X25519 + ML-KEM-1024** exchange (about 3.2 KB, rotated at every WireGuard rekey), so traffic recorded today cannot be decrypted later by a quantum computer as long as either primitive holds. It is still **experimental and off by default**; enable it through `NETBIRD_FLAGS` (the flags are appended to `netbird up` by the supervisor):
   ```sh
-  # strict: only Rosenpass-capable peers can connect
-  NETBIRD_FLAGS="--enable-rosenpass"
-  # permissive: fall back to standard WireGuard for peers without Rosenpass
-  NETBIRD_FLAGS="--enable-rosenpass --rosenpass-permissive"
+  # permissive: the tunnel comes up right away and switches to the post-quantum
+  # key once the exchange completes; peers without ML-KEM keep working
+  NETBIRD_FLAGS="--enable-pq-mlkem"
+  # strict: no traffic flows until the post-quantum key is in place
+  NETBIRD_FLAGS="--enable-pq-mlkem --pq-mlkem-strict"
   ```
-  Caveats: experimental (not supported on mobile peers) and **deprecated upstream since v0.82.0**; it keeps working in 0.84.1 but is planned for replacement.
-- The **control plane** (Management / Signal / Relay) already negotiates post-quantum TLS (ML-KEM) since NetBird v0.60.3.
-- Upstream is developing a **native ML-KEM key exchange** for tunnels (planned for v0.85); re-pin the image when it ships.
+
+- **Both peers must run NetBird >= 0.85.0.** Peers in off mode keep working with each other and with permissive peers, but not with strict peers; enable strict only once every peer it must reach runs ML-KEM.
+- Enabling ML-KEM turns the deprecated **Rosenpass** (`--enable-rosenpass`, deprecated upstream since v0.82.0) off on that peer; the two exchanges cannot run at the same time.
+- Only the pre-shared key is post-quantum: peer authentication still relies on the WireGuard keys and Signal's X25519 end-to-end encryption. The **control plane** (Management / Signal / Relay) already negotiates post-quantum TLS (ML-KEM) since NetBird v0.60.3.
 - As with Tailscale, this concerns the **mesh overlay** only; the VPN provider tunnel itself uses classical cryptography.
 ### Tailscale or NetBird?
 
 Both can run simultaneously (`ENABLE_TAILSCALE=true` + `ENABLE_NETBIRD=true`), but running two mesh VPNs in one container is unusual — pick one unless you really need both. The supervisor logs a warning when both are enabled.
 
-On post-quantum security: Tailscale >= 1.106 protects tunnels automatically, while NetBird needs the opt-in flag above until its native ML-KEM exchange ships (planned for v0.85).
+On post-quantum security: Tailscale >= 1.106 protects tunnels automatically, while NetBird offers the opt-in ML-KEM exchange above (both peers on 0.85.0+).
 
 ---
 
