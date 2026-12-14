@@ -188,6 +188,9 @@ validate_environment() {
     validate_boolean "ENABLE_DNSSEC" "${ENABLE_DNSSEC:-false}" || validation_failed=1
     validate_boolean "ENABLE_TAILSCALE" "${ENABLE_TAILSCALE:-false}" || validation_failed=1
     validate_boolean "ENABLE_NETBIRD" "${ENABLE_NETBIRD:-false}" || validation_failed=1
+    validate_boolean "TAILSCALE_NO_LOGS_NO_SUPPORT" "${TAILSCALE_NO_LOGS_NO_SUPPORT:-true}" || validation_failed=1
+    validate_boolean "NETBIRD_PQ_MLKEM" "${NETBIRD_PQ_MLKEM:-false}" || validation_failed=1
+    validate_boolean "NETBIRD_PQ_MLKEM_STRICT" "${NETBIRD_PQ_MLKEM_STRICT:-false}" || validation_failed=1
 
     # Prometheus metrics: valid port + valid listen address
     # (METRICS_BIND must be an IP; 0.0.0.0 triggers a warning).
@@ -938,6 +941,7 @@ init_environment() {
     : "${TAILSCALE_ACCEPT_ROUTES:=false}"
     : "${TAILSCALE_HOSTNAME:=openvpn-client-proxy}"
     : "${TAILSCALE_ADVERTISE_EXIT_NODE:=false}"
+    : "${TAILSCALE_NO_LOGS_NO_SUPPORT:=true}"
     
     # NetBird (alternative mesh VPN, see start.sh / README)
     : "${ENABLE_NETBIRD:=false}"
@@ -945,6 +949,8 @@ init_environment() {
     : "${NETBIRD_MANAGEMENT_URL:=}"
     : "${NETBIRD_FLAGS:=}"
     : "${NETBIRD_DATA_DIR:=/var/lib/netbird}"
+    : "${NETBIRD_PQ_MLKEM:=false}"
+    : "${NETBIRD_PQ_MLKEM_STRICT:=false}"
     
     # Metrics
     : "${ENABLE_METRICS:=false}"
@@ -1009,3 +1015,4 @@ if [ "${COMMON_SH_LOADED+x}" != "true" ]; then
     COMMON_SH_LOADED=true
     log_json DEBUG "common.sh" "Common functions loaded" "version=${SCRIPT_VERSION}" "date=${SCRIPT_DATE}"
 fi
+

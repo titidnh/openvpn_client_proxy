@@ -130,3 +130,34 @@ setup() {
     run validate_environment
     [ "$status" -ne 0 ]
 }
+
+# Test: mesh privacy / post-quantum defaults are populated by init_environment
+@test "init_environment populates mesh privacy and PQ variables" {
+    init_environment
+
+    [ "${TAILSCALE_NO_LOGS_NO_SUPPORT:-}" = "true" ]
+    [ "${NETBIRD_PQ_MLKEM:-}" = "false" ]
+    [ "${NETBIRD_PQ_MLKEM_STRICT:-}" = "false" ]
+}
+
+# Test: the new mesh booleans are validated like the other feature flags
+@test "validate_environment rejects invalid mesh privacy and PQ booleans" {
+    init_environment
+    TAILSCALE_NO_LOGS_NO_SUPPORT="invalid"
+
+    run validate_environment
+    [ "$status" -ne 0 ]
+
+    init_environment
+    NETBIRD_PQ_MLKEM="invalid"
+
+    run validate_environment
+    [ "$status" -ne 0 ]
+
+    init_environment
+    NETBIRD_PQ_MLKEM_STRICT="invalid"
+
+    run validate_environment
+    [ "$status" -ne 0 ]
+}
+

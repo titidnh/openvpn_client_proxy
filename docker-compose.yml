@@ -255,6 +255,9 @@ services:
       # NETBIRD_MANAGEMENT_URL: "https://netbird.example.com:443"
       # NETBIRD_FLAGS: ""                 # Extra flags for "netbird up"
       # NETBIRD_DATA_DIR: "/var/lib/netbird"
+      # Post-quantum ML-KEM exchange (experimental, both peers >= 0.85.0):
+      # NETBIRD_PQ_MLKEM: "true"        # appends --enable-pq-mlkem
+      # NETBIRD_PQ_MLKEM_STRICT: "true" # adds --pq-mlkem-strict (requires the line above)
       # =================================================================
 
       # Settings common to both profiles
@@ -283,6 +286,9 @@ services:
       TAILSCALE_ACCEPT_ROUTES: "${TAILSCALE_ACCEPT_ROUTES:-false}"
       TAILSCALE_ADVERTISE_EXIT_NODE: "${TAILSCALE_ADVERTISE_EXIT_NODE:-false}"
       TAILSCALE_FLAGS: "${TAILSCALE_FLAGS:-}"
+      # Default true: tailscaled starts with --no-logs-no-support (no debug
+      # log uploads to log.tailscale.com, technical support disclaimed).
+      TAILSCALE_NO_LOGS_NO_SUPPORT: "${TAILSCALE_NO_LOGS_NO_SUPPORT:-true}"
 
 # Volumes for persistent data
 volumes:
@@ -299,3 +305,4 @@ volumes:
 # secrets:
 #   proxy_pass:
 #     file: ./secrets/proxy_pass.txt
+

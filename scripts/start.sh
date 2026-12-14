@@ -637,9 +637,20 @@ start_tailscale() {
     log_json INFO "start_tailscale" \
         "starting tailscaled"
 
+    # Privacy: --no-logs-no-support stops tailscaled uploading debug logs to
+    # log.tailscale.com (it also disclaims technical support). On by default;
+    # TAILSCALE_NO_LOGS_NO_SUPPORT=false restores the upstream default.
+    local tsd_flags=""
+
+    if [ "${TAILSCALE_NO_LOGS_NO_SUPPORT:-true}" = "true" ]; then
+        tsd_flags="--no-logs-no-support"
+    fi
+
+    # shellcheck disable=SC2086
     tailscaled \
         --state="/var/lib/tailscale/tailscaled.state" \
         --socket="$TAILSCALE_RUN_DIR/tailscaled.sock" \
+        $tsd_flags \
         >/var/log/tailscaled.log 2>&1 &
 
     export TAILSCALE_SOCKET="$TAILSCALE_RUN_DIR/tailscaled.sock"
@@ -712,6 +723,26 @@ build_netbird_up_flags() {
 
     if [ -n "${NETBIRD_MANAGEMENT_URL:-}" ]; then
         up_flags="$up_flags --management-url=${NETBIRD_MANAGEMENT_URL}"
+    fi
+
+    # Post-quantum ML-KEM key exchange (experimental upstream feature).
+    # NETBIRD_PQ_MLKEM=true appends --enable-pq-mlkem;
+    # NETBIRD_PQ_MLKEM_STRICT=true additionally appends --pq-mlkem-strict
+    # (no traffic to a peer until the post-quantum key is established).
+    # Upstream: strict only applies while ML-KEM is enabled - warn and skip
+    # rather than silently passing a dead flag.
+    if [ "${NETBIRD_PQ_MLKEM:-false}" = "true" ]; then
+        up_flags="$up_flags --enable-pq-mlkem"
+    fi
+
+    if [ "${NETBIRD_PQ_MLKEM_STRICT:-false}" = "true" ]; then
+        if [ "${NETBIRD_PQ_MLKEM:-false}" = "true" ]; then
+            up_flags="$up_flags --pq-mlkem-strict"
+        else
+            log_json WARN "start_netbird" \
+                "NETBIRD_PQ_MLKEM_STRICT=true requires NETBIRD_PQ_MLKEM=true - strict flag ignored" \
+                "hint=set NETBIRD_PQ_MLKEM=true as well"
+        fi
     fi
 
     printf '%s\n' "$up_flags"
@@ -874,3 +905,4 @@ log_json INFO "start.sh" \
 mkdir -p "$METRICS_DIR"
 
 supervise_all
+

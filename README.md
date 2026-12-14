@@ -345,10 +345,13 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `TAILSCALE_ACCEPT_ROUTES` | `false` | Pass `--accept-routes` to `tailscale up`. |
 | `TAILSCALE_HOSTNAME` | `openvpn-client-proxy` | Hostname registered in Tailscale (`--hostname`). |
 | `TAILSCALE_ADVERTISE_EXIT_NODE` | `false` | Advertise this container as a Tailscale exit node — all Tailscale clients can route traffic through the VPN. |
+| `TAILSCALE_NO_LOGS_NO_SUPPORT` | `true` | Pass `--no-logs-no-support` to `tailscaled` by default: no debug log uploads to `log.tailscale.com`, technical support disclaimed. Debug logs stay local (`/var/log/tailscaled.log`). Set to `false` to restore the upstream default. See [Client log uploads](#client-log-uploads-tailscale_no_logs_no_support). |
 | `ENABLE_NETBIRD` | `false` | Set to `true` to start the [NetBird](https://netbird.io) mesh VPN client (foreground daemon) once the VPN tunnel is healthy. |
 | `NETBIRD_SETUP_KEY` | *(empty)* | NetBird setup key for unattended peer registration. Passed to the client via its environment (`NB_SETUP_KEY`) — never on the command line. |
 | `NETBIRD_MANAGEMENT_URL` | *(empty)* | Management URL for **self-hosted** NetBird (e.g. `https://netbird.example.com:443`). Empty = NetBird cloud (`https://api.netbird.io:443`). |
 | `NETBIRD_FLAGS` | *(empty)* | Extra flags appended verbatim to `netbird up` (e.g. `--extra-dns-labels vpc1`). |
+| `NETBIRD_PQ_MLKEM` | `false` | Set to `true` to pass `--enable-pq-mlkem` to `netbird up`: experimental ML-KEM post-quantum key exchange (see [Post-quantum tunnel encryption (opt-in)](#post-quantum-tunnel-encryption-opt-in)). |
+| `NETBIRD_PQ_MLKEM_STRICT` | `false` | Set to `true` to additionally pass `--pq-mlkem-strict` (no traffic to a peer until the post-quantum key is established). Requires `NETBIRD_PQ_MLKEM=true`; ignored with a WARN otherwise. |
 | `NETBIRD_DATA_DIR` | `/var/lib/netbird` | NetBird state directory — mount it as a volume to persist the peer identity between container recreations. |
 | `ENABLE_DOT` | `false` | Set to `true` to enable DNS-over-TLS. All DNS queries are routed through a local `unbound` instance that forwards to DoT upstream servers on port 853. Plain DNS port 53 egress is blocked. |
 | `DOT_DNS_SERVERS` | `tls://dns.adguard-dns.com` | Space or comma-separated list of DoT/DoH servers. Format: `tls://hostname` or `https://hostname`. Used only when `ENABLE_DOT=true`. |
@@ -1213,6 +1216,15 @@ volumes:
   - ./vpn:/vpn:ro
 ```
 
+### Client log uploads (TAILSCALE_NO_LOGS_NO_SUPPORT)
+
+By default, the container starts `tailscaled` with `--no-logs-no-support`: the client does not upload debug logs to `log.tailscale.com`, and Tailscale's technical support is disclaimed for the node. Debug output stays local (`/var/log/tailscaled.log` and `/var/log/tailscale-up.log`). Set `TAILSCALE_NO_LOGS_NO_SUPPORT=false` to restore the upstream default if you need support diagnostics or richer client logs.
+
+Scope and limits:
+
+- This only covers the **client's debug log uploads**. The coordination server still sees what any managed mesh must process to function: node identity, machine names, IP addresses, and the connection graph (who talks to whom, when). That metadata cannot be opted out of on a tailnet hosted by Tailscale; only a self-hosted coordination server (e.g. headscale) removes it from their infrastructure.
+- The flag changes nothing else: no firewall rule, port or route is opened or closed, and the VPN tunnel posture is unchanged.
+
 ### Post-quantum tunnel encryption
 
 Since the pinned **Tailscale 1.106.5**, device-to-device tunnels get post-quantum protection out of the box: when **both peers run v1.106 or later**, the WireGuard handshake automatically adds an ephemeral **ML-KEM-768** key agreement on top of the standard X25519 exchange (hybrid Noise IKhfs handshake). No configuration is needed; session keys stay confidential unless an attacker breaks both WireGuard and ML-KEM-768, which protects recorded traffic against "harvest now, decrypt later" attacks.
@@ -1321,19 +1333,34 @@ Mount `/var/lib/netbird` so the peer doesn't re-register on every container recr
 
 ### Post-quantum tunnel encryption (opt-in)
 
-The pinned **NetBird 0.85.1** ships the native, opt-in **ML-KEM key exchange** that upstream announced as the replacement for Rosenpass: the peers derive the WireGuard pre-shared key from a hybrid **X25519 + ML-KEM-1024** exchange (about 3.2 KB, rotated at every WireGuard rekey), so traffic recorded today cannot be decrypted later by a quantum computer as long as either primitive holds. It is still **experimental and off by default**; enable it through `NETBIRD_FLAGS` (the flags are appended to `netbird up` by the supervisor):
+The pinned **NetBird 0.85.1** ships the native, opt-in **ML-KEM key exchange** that upstream announced as the replacement for Rosenpass: the peers derive the WireGuard pre-shared key from a hybrid **X25519 + ML-KEM-1024** exchange (about 3.2 KB, rotated at every WireGuard rekey), so traffic recorded today cannot be decrypted later by a quantum computer as long as either primitive holds. It is still **experimental and off by default**; enable it with the dedicated environment variables (validated booleans appended to `netbird up` by the supervisor), or equivalently through raw `NETBIRD_FLAGS`:
   ```sh
   # permissive: the tunnel comes up right away and switches to the post-quantum
   # key once the exchange completes; peers without ML-KEM keep working
-  NETBIRD_FLAGS="--enable-pq-mlkem"
+  NETBIRD_PQ_MLKEM=true
   # strict: no traffic flows until the post-quantum key is in place
-  NETBIRD_FLAGS="--enable-pq-mlkem --pq-mlkem-strict"
+  NETBIRD_PQ_MLKEM=true
+  NETBIRD_PQ_MLKEM_STRICT=true
+  # equivalent raw flags (appended verbatim to "netbird up"):
+  # NETBIRD_FLAGS="--enable-pq-mlkem --pq-mlkem-strict"
   ```
+
+`NETBIRD_PQ_MLKEM_STRICT=true` without `NETBIRD_PQ_MLKEM=true` has no effect (upstream applies strict only while ML-KEM is enabled); the supervisor logs a WARN and skips the flag.
 
 - **Both peers must run NetBird >= 0.85.0.** Peers in off mode keep working with each other and with permissive peers, but not with strict peers; enable strict only once every peer it must reach runs ML-KEM.
 - Enabling ML-KEM turns the deprecated **Rosenpass** (`--enable-rosenpass`, deprecated upstream since v0.82.0) off on that peer; the two exchanges cannot run at the same time.
 - Only the pre-shared key is post-quantum: peer authentication still relies on the WireGuard keys and Signal's X25519 end-to-end encryption. The **control plane** (Management / Signal / Relay) already negotiates post-quantum TLS (ML-KEM) since NetBird v0.60.3.
 - As with Tailscale, this concerns the **mesh overlay** only; the VPN provider tunnel itself uses classical cryptography.
+### Telemetry and anonymous metrics
+
+The NetBird client pinned in this image (0.85.1) ships **no client-side telemetry**:
+
+- Its only metrics feature, `--enable-local-metrics`, is opt-in (off by default) and listens on the container's loopback by default: a local Prometheus scrape of connection state (peers, latency, P2P vs relay), never an upload.
+- The usage counters NetBird calls *anonymous metrics* (number of peers, rules, OS distribution; no IP addresses) are produced by the **management service**, not the client. On a self-hosted deployment, disable them on the management container with `--disable-anonymous-metrics=true`; on the NetBird cloud they cannot be turned off from a peer.
+- As with Tailscale, the coordination plane still processes what a managed mesh needs to route (peer identities, addresses, connection events).
+
+For comparison, the Tailscale integration reduces its own footprint with `TAILSCALE_NO_LOGS_NO_SUPPORT` (see [Client log uploads](#client-log-uploads-tailscale_no_logs_no_support)).
+
 ### Tailscale or NetBird?
 
 Both can run simultaneously (`ENABLE_TAILSCALE=true` + `ENABLE_NETBIRD=true`), but running two mesh VPNs in one container is unusual — pick one unless you really need both. The supervisor logs a warning when both are enabled.
@@ -2177,3 +2204,4 @@ Check that `ENABLE_NETBIRD=true` and either a valid `NETBIRD_SETUP_KEY` or a per
 ## License
 
 See the [LICENSE](LICENSE) file in this repository.
+
