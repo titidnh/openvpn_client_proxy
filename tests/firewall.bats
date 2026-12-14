@@ -44,6 +44,9 @@ teardown() {
     declare -f setup_ip6tables >/dev/null || return 1
     declare -f setup_proxy_routing >/dev/null || return 1
     declare -f setup_return_routes >/dev/null || return 1
+    declare -f extra_input_ports >/dev/null || return 1
+    declare -f add_extra_input_rules_v4 >/dev/null || return 1
+    declare -f add_extra_input_rules_v6 >/dev/null || return 1
 }
 
 # ============================================================================
@@ -583,4 +586,135 @@ teardown() {
     ipt_add_853 1.2.3.4
     grep -q -- '-d 1.2.3.4 --dport 853 -j ACCEPT' "$TEST_IPTABLES_LOG"
     FW_TUNNEL_ONLY=0
+}
+
+# ============================================================================
+# Test Group 10: Extra input ports (EXTRA_INPUT_PORTS)
+# ============================================================================
+
+@test "extra_input_ports filters invalid entries and tolerates spaces" {
+    EXTRA_INPUT_PORTS="5335, 8053,abc, 0, 70000"
+    local out count first second
+    out=$(extra_input_ports 2>/dev/null)
+    count=$(printf '%s\n' "$out" | grep -c .)
+    first=$(printf '%s\n' "$out" | sed -n 1p)
+    second=$(printf '%s\n' "$out" | sed -n 2p)
+    [ "$count" -eq 2 ]
+    [ "$first" = "5335" ]
+    [ "$second" = "8053" ]
+}
+
+@test "extra_input_ports outputs nothing when EXTRA_INPUT_PORTS is empty or unset" {
+    EXTRA_INPUT_PORTS=""
+    local out
+    out=$(extra_input_ports 2>/dev/null)
+    [ -z "$out" ]
+    unset EXTRA_INPUT_PORTS
+    out=$(extra_input_ports 2>/dev/null)
+    [ -z "$out" ]
+}
+
+@test "add_extra_input_rules_v4 opens udp+tcp per valid port, restricted to the Docker subnet" {
+    : > "$TEST_IPTABLES_LOG"
+    EXTRA_INPUT_PORTS="5335,70000,abc"
+
+    # Mock iptables: -C matches the EXACT rule text (finer than the Group 2
+    # coarse mock) so udp AND tcp are added within a single call, and
+    # idempotence can be asserted per rule. Option in $1, args in $*.
+    iptables() {
+        case "$1" in
+            -C)
+                shift
+                grep -qF -- "$*" "$TEST_IPTABLES_LOG" 2>/dev/null || return 1
+                return 0
+                ;;
+            -A)
+                shift
+                echo "Added: $*" >> "$TEST_IPTABLES_LOG"
+                return 0
+                ;;
+        esac
+        return 0
+    }
+    export -f iptables
+
+    add_extra_input_rules_v4 "172.28.53.0/24"
+
+    local count
+    count=$(grep -c '^Added:' "$TEST_IPTABLES_LOG" 2>/dev/null)
+    count="${count:-0}"
+    [ "$count" -eq 2 ]
+    grep -q -- '-s 172.28.53.0/24 -p udp --dport 5335 -j ACCEPT' "$TEST_IPTABLES_LOG"
+    grep -q -- '-s 172.28.53.0/24 -p tcp --dport 5335 -j ACCEPT' "$TEST_IPTABLES_LOG"
+    ! grep -q -- '70000' "$TEST_IPTABLES_LOG"
+}
+
+@test "add_extra_input_rules_v4 is a no-op without a Docker network" {
+    : > "$TEST_IPTABLES_LOG"
+    EXTRA_INPUT_PORTS="5335"
+    add_extra_input_rules_v4 ""
+    [ ! -s "$TEST_IPTABLES_LOG" ]
+}
+
+@test "add_extra_input_rules_v4 is idempotent across calls" {
+    : > "$TEST_IPTABLES_LOG"
+    EXTRA_INPUT_PORTS="5335,8053"
+
+    iptables() {
+        case "$1" in
+            -C)
+                shift
+                grep -qF -- "$*" "$TEST_IPTABLES_LOG" 2>/dev/null || return 1
+                return 0
+                ;;
+            -A)
+                shift
+                echo "Added: $*" >> "$TEST_IPTABLES_LOG"
+                return 0
+                ;;
+        esac
+        return 0
+    }
+    export -f iptables
+
+    add_extra_input_rules_v4 "172.28.53.0/24"
+    add_extra_input_rules_v4 "172.28.53.0/24"
+
+    local count
+    count=$(grep -c '^Added:' "$TEST_IPTABLES_LOG" 2>/dev/null)
+    count="${count:-0}"
+    [ "$count" -eq 4 ]
+}
+
+@test "add_extra_input_rules_v6 opens udp+tcp restricted to the IPv6 Docker subnet" {
+    : > "$TEST_IP6TABLES_LOG"
+    EXTRA_INPUT_PORTS="5335"
+
+    # Mock ip6tables (the ipt6 wrapper probes "ip6tables -L -n" after a
+    # failed -C: the default branch returns 0, so ipt6 propagates rc=1).
+    ip6tables() {
+        case "$1" in
+            -C)
+                shift
+                grep -qF -- "$*" "$TEST_IP6TABLES_LOG" 2>/dev/null || return 1
+                return 0
+                ;;
+            -A)
+                shift
+                echo "Added: $*" >> "$TEST_IP6TABLES_LOG"
+                return 0
+                ;;
+        esac
+        return 0
+    }
+    export -f ip6tables
+
+    add_extra_input_rules_v6 "fd00:dead:beef::/64"
+
+    local count
+    count=$(grep -c '^Added:' "$TEST_IP6TABLES_LOG" 2>/dev/null)
+    count="${count:-0}"
+    [ "$count" -eq 2 ]
+    grep -q -- '-s fd00:dead:beef::/64 -p udp --dport 5335 -j ACCEPT' "$TEST_IP6TABLES_LOG"
+    grep -q -- '-s fd00:dead:beef::/64 -p tcp --dport 5335 -j ACCEPT' "$TEST_IP6TABLES_LOG"
 }

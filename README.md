@@ -375,6 +375,7 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `METRICS_BIND` | `127.0.0.1` | Address the metrics endpoint binds to. Default is loopback-only (never reachable from outside the container). Set to `0.0.0.0` as an **explicit opt-in** to allow scraping from the LAN (e.g. a remote Prometheus) — the firewall then opens the matching INPUT rule. ⚠️ Exposes VPN status to the network — restrict to a trusted network. |
 | `DROP_CAPS` | `false` | **Deprecated - has no effect.** The previous implementation only dropped capabilities inside a short-lived helper process. Use `cap_drop` / `cap_add` in docker-compose instead (see [Capability Drop](#capability-drop-optional)). A warning is logged if set to `true`. |
 | `ALLOW_EXTERNAL_PROXY_ACCESS` | `false` | Set to `true` to allow external connections to the proxy port (`PROXY_PORT`, default: 3128). By default, the port is only accessible from the Docker network. **Requires `PROXY_USER` and `PROXY_PASS`**: the container refuses to start an unauthenticated proxy that is reachable from outside (see `ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY`). ⚠️ **Firewall-permissive mode** — only use if you understand the security implications. |
+| `EXTRA_INPUT_PORTS` | *(empty)* | Comma-separated list of extra INPUT ports (1-65535) opened in the firewall, **restricted to the Docker network subnet** (same posture as `PROXY_PORT`). Useful when another container shares this container's network namespace (`network_mode: "container:vpn"`) and must be reachable from the Docker network (e.g. a recursive unbound on port 5335). Empty by default: nothing is opened. Invalid entries are logged and skipped. Ports are not published automatically: publish them on the container that owns the network namespace. |
 | `ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY` | `false` | Explicit override: allow `ALLOW_EXTERNAL_PROXY_ACCESS=true` **without** credentials. This creates an open proxy - anyone who can reach the port can use your VPN. Not recommended. |
 | `PROXY_ALLOW_PRIVATE_NETWORKS` | `false` | By default, proxy clients **cannot** reach private networks through the proxy (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, the Tailscale range `100.64.0.0/10`, link-local, and the container's own loopback services). Set to `true` to allow it (e.g. to browse LAN or tailnet web UIs through the proxy). |
 | `PROXY_RUN_USER` | `vpn` | Unprivileged user that Privoxy runs as. Also used by the iptables rule that blocks proxy access to private networks. |
@@ -1817,6 +1818,35 @@ iptables -A INPUT -p tcp --dport ${PROXY_PORT} -m conntrack --ctstate NEW,ESTABL
 - Public WiFi networks
 - Cloud instances with public IPs
 - DMZs or exposed networks
+
+### Extra input ports (EXTRA_INPUT_PORTS)
+
+`EXTRA_INPUT_PORTS` is an opt-in, comma-separated list of extra INPUT ports
+(e.g. `"5335,8053"`), opened by the firewall and **restricted to the Docker
+network subnet** - the same posture as `PROXY_PORT`.
+
+Typical use case: another container shares this container's network namespace
+(`network_mode: "container:vpn-fr"`) and runs a service that other containers
+on the same Docker network must reach - e.g. a recursive `unbound` bound to
+`0.0.0.0:5335` in the VPN network namespace. Its upstream traffic leaves
+through the VPN tunnel, and other containers (e.g. blocky) can query it at
+`<vpn-container>:5335`.
+
+```yaml
+    environment:
+      # ...
+      EXTRA_INPUT_PORTS: "5335"
+```
+
+Notes:
+
+- Empty by default: no port is opened.
+- Each entry must be a port between 1 and 65535. Invalid entries are logged
+  (WARN) and skipped - a typo does not take the VPN container down.
+- Rules are idempotent (`-C` before `-A`) and applied for both IPv4 and IPv6.
+- Ports are **not published** automatically: publish them on the container
+  that owns the network namespace (the one using `network_mode: "container:..."`),
+  not on this container.
 
 ### Verifying the Firewall State
 
