@@ -64,21 +64,21 @@ RUN apk add --no-cache curl tar \
 FROM alpine:3.25 AS netbird-dl
 
 ARG TARGETARCH
-ARG NETBIRD_VERSION=0.85.0
-ARG NETBIRD_SHA256_AMD64=e061e51d3be75af429da4be5c09b969996b60ae9f0aff79546302001becd5197
-ARG NETBIRD_SHA256_ARM64=cbbf91d97c46bb0aea7ea0861506abdc4a174587c1f28433168e751ca8e0c930
+ARG NETBIRD_VERSION=0.85.1
+ARG NETBIRD_SHA256_AMD64=968da59cf5b510f9a87f571d5e74ec191d1df768476dd256429fdbf99a62df0c
+ARG NETBIRD_SHA256_ARM64=5596f95dad42fbfe95520f467620a3a34fe32656f8b4b79b79fe2be6fb015866
 # ARM32 (linux/arm/v7): NetBird does not publish an "arm" asset for the main
 # binary; the linux_armv6 asset (GOARM=6, fingerprint below) is used instead -
 # a GOARM=6 binary runs natively on any armv7 CPU (Raspberry Pi 2/3/4 on a
 # 32-bit OS, etc.). NB_ASSET_ARCH handles the arch mapping.
-# NetBird 0.85.0 note: the client invocation stays compatible - `netbird up
+# NetBird 0.85.1 note: the client invocation stays compatible - `netbird up
 # --foreground-mode` still exists and `up` still honors NB_SETUP_KEY /
-# NB_MANAGEMENT_URL (re-verified at the v0.85.0 tag: client/cmd/up.go still
+# NB_MANAGEMENT_URL (re-verified at the v0.85.1 tag: client/cmd/up.go still
 # registers the foreground-mode / -F flag, client/cmd/root.go
-# PersistentPreRunE still calls SetFlagsFromEnvVars). 0.85.0 also ships the
+# PersistentPreRunE still calls SetFlagsFromEnvVars). 0.85.1 also ships the
 # opt-in ML-KEM post-quantum key exchange (`netbird up --enable-pq-mlkem`,
 # replacing the deprecated Rosenpass flags), off by default.
-ARG NETBIRD_SHA256_ARM=9b907d12ac48d370ba47d63293bf561a285ef4afbf12eefce103e2f3076c5f2e
+ARG NETBIRD_SHA256_ARM=642650aa77a4c7571e55d5f13636cb0859771db810d4ffab55a0ea6d51732fe9
 
 RUN apk add --no-cache curl tar \
  && ARCH="${TARGETARCH:-amd64}" \

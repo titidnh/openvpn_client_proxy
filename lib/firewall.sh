@@ -687,6 +687,86 @@ ${entry#*=}"
 }
 
 
+# ===========================================================================
+# Extra input ports (EXTRA_INPUT_PORTS)
+#
+# Opt-in list of additional INPUT ports, comma-separated (e.g. "5335,8053").
+# Each port is opened in INPUT, restricted to the Docker network subnet -
+# the same posture as PROXY_PORT - so containers on the same Docker network
+# can reach services sharing this container's network namespace (e.g. a
+# recursive unbound bound to 0.0.0.0:5335). Empty by default: nothing is
+# opened. Each entry must be a port 1-65535; invalid entries are logged
+# (WARN) and skipped, so a typo does not take the VPN container down.
+# ===========================================================================
+
+# Validates EXTRA_INPUT_PORTS and echoes one valid port per line (stdout;
+# log_json warnings go to stderr and never pollute the captured output).
+# Word splitting on the expansion is intentional (spaces around commas
+# are tolerated). Usage: extra_input_ports
+extra_input_ports() {
+    local entry
+    local list="${EXTRA_INPUT_PORTS:-}"
+    for entry in ${list//,/ }; do
+        [ -n "$entry" ] || continue
+        if ! [[ "$entry" =~ ^[0-9]+$ ]] || [ "$entry" -lt 1 ] ||
+            [ "$entry" -gt 65535 ]; then
+            log_json WARN "extra_input_ports" \
+                "invalid port ignored" "value=${entry}" \
+                "var=EXTRA_INPUT_PORTS"
+            continue
+        fi
+        printf '%s\n' "$entry"
+    done
+}
+
+# Idempotent (-C before -A, cf. regression C3): opens EXTRA_INPUT_PORTS in
+# IPv4 INPUT from the Docker network subnet only. No-op without a Docker
+# network. Usage: add_extra_input_rules_v4 <docker_network>
+add_extra_input_rules_v4() {
+    local docker_network="$1"
+    [ -n "$docker_network" ] || return 0
+
+    local port added=0
+    while IFS= read -r port; do
+        [ -n "$port" ] || continue
+        iptables -C INPUT -s "$docker_network" -p udp --dport "$port" -j ACCEPT 2>/dev/null ||
+            iptables -A INPUT -s "$docker_network" -p udp --dport "$port" -j ACCEPT
+        iptables -C INPUT -s "$docker_network" -p tcp --dport "$port" -j ACCEPT 2>/dev/null ||
+            iptables -A INPUT -s "$docker_network" -p tcp --dport "$port" -j ACCEPT
+        added=$((added + 1))
+    done < <(extra_input_ports)
+
+    if [ "$added" -gt 0 ]; then
+        log_json INFO "extra_input_ports" \
+            "extra INPUT ports opened (Docker network only)" \
+            "count=${added}"
+    fi
+}
+
+# IPv6 counterpart (same EXTRA_INPUT_PORTS list). No-op without an IPv6
+# Docker subnet. Usage: add_extra_input_rules_v6 <docker6_network>
+add_extra_input_rules_v6() {
+    local docker6_network="$1"
+    [ -n "$docker6_network" ] || return 0
+
+    local port added=0
+    while IFS= read -r port; do
+        [ -n "$port" ] || continue
+        ipt6 -C INPUT -s "$docker6_network" -p udp --dport "$port" -j ACCEPT 2>/dev/null ||
+            ipt6 -A INPUT -s "$docker6_network" -p udp --dport "$port" -j ACCEPT
+        ipt6 -C INPUT -s "$docker6_network" -p tcp --dport "$port" -j ACCEPT 2>/dev/null ||
+            ipt6 -A INPUT -s "$docker6_network" -p tcp --dport "$port" -j ACCEPT
+        added=$((added + 1))
+    done < <(extra_input_ports)
+
+    if [ "$added" -gt 0 ]; then
+        log_json INFO "extra_input_ports" \
+            "extra INPUT ports opened (Docker network only, IPv6)" \
+            "count=${added}"
+    fi
+}
+
+
 setup_iptables() {
     log_json INFO "setup_iptables" "Configuring IPv4 firewall"
 
@@ -738,6 +818,9 @@ setup_iptables() {
             "Proxy port restricted to Docker network only" \
             "port=${PROXY_PORT}"
     fi
+
+    # Extra input ports (opt-in): services sharing the network namespace
+    add_extra_input_rules_v4 "$docker_network"
 
     # Prometheus metrics: opt-in network access. By default the endpoint listens
     # on loopback inside the container (docker exec / 127.0.0.1 mapping) and
@@ -973,6 +1056,9 @@ setup_ip6tables() {
     if [ "${ALLOW_EXTERNAL_PROXY_ACCESS:-false}" = "true" ]; then
         ipt6 -A INPUT -p tcp --dport "$PROXY_PORT" -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
     fi
+
+    # Extra input ports (opt-in): services sharing the network namespace
+    add_extra_input_rules_v6 "$docker6_network"
 
     ipt6 -A FORWARD -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     ipt6 -A FORWARD -p icmpv6 -j ACCEPT

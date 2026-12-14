@@ -891,6 +891,7 @@ init_environment() {
     : "${PROXY_PASS:=}"
     : "${PROXY_PROFILE:=normal}"
     : "${ALLOW_EXTERNAL_PROXY_ACCESS:=false}"
+    : "${EXTRA_INPUT_PORTS:=}"
     : "${PROXY_TEST_HOST:=$DEFAULT_PROXY_TEST_HOST}"
     : "${PROXY_TEST_URL:=$DEFAULT_PROXY_TEST_URL}"
     
