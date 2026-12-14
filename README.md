@@ -1321,7 +1321,7 @@ Mount `/var/lib/netbird` so the peer doesn't re-register on every container recr
 
 ### Post-quantum tunnel encryption (opt-in)
 
-The pinned **NetBird 0.85.0** ships the native, opt-in **ML-KEM key exchange** that upstream announced as the replacement for Rosenpass: the peers derive the WireGuard pre-shared key from a hybrid **X25519 + ML-KEM-1024** exchange (about 3.2 KB, rotated at every WireGuard rekey), so traffic recorded today cannot be decrypted later by a quantum computer as long as either primitive holds. It is still **experimental and off by default**; enable it through `NETBIRD_FLAGS` (the flags are appended to `netbird up` by the supervisor):
+The pinned **NetBird 0.85.1** ships the native, opt-in **ML-KEM key exchange** that upstream announced as the replacement for Rosenpass: the peers derive the WireGuard pre-shared key from a hybrid **X25519 + ML-KEM-1024** exchange (about 3.2 KB, rotated at every WireGuard rekey), so traffic recorded today cannot be decrypted later by a quantum computer as long as either primitive holds. It is still **experimental and off by default**; enable it through `NETBIRD_FLAGS` (the flags are appended to `netbird up` by the supervisor):
   ```sh
   # permissive: the tunnel comes up right away and switches to the post-quantum
   # key once the exchange completes; peers without ML-KEM keep working
