@@ -21,6 +21,7 @@
 - [DNS-over-TLS (Optional)](#dns-over-tls-optional)
 - [DNS Blocklist (Optional)](#dns-blocklist-optional)
 - [Split DNS (Optional)](#split-dns-optional)
+- [Recursive DNS Resolver (Optional)](#recursive-dns-resolver-optional)
 - [Prometheus Metrics (Optional)](#prometheus-metrics-optional)
 - [Structured JSON Logs](#structured-json-logs)
 - [Capability Drop (Optional)](#capability-drop-optional)
@@ -60,6 +61,7 @@
 | 📌 **DoT Cert Pinning** | Mount a custom CA bundle (`DOT_TLS_CERT_BUNDLE`) to restrict which TLS certificates are accepted for DoT connections |
 | 🌍 **DoH Support** | Use `https://` prefix in `DOT_DNS_SERVERS` to forward to a DNS-over-HTTPS upstream |
 | 🔀 **Split DNS** | Route specific domains to an internal resolver (`DNS_SPLIT="corp.local=10.0.0.53"`). Works in both plain and DoT modes. |
+| 🌐 **Recursive DNS Resolver** | Optional (`ENABLE_DNS_RECURSIVE=true`) — a dedicated `unbound` instance resolving straight from the DNS root servers with strict DNSSEC validation (RFC 5011), exposed on `RECURSIVE_DNS_PORT` (default 5335) for blocky or any LAN resolver. Refuse-by-default ACL: no open resolver. |
 | 🔄 **Dynamic DoT IP Refresh** | Periodically re-resolves DoT server hostnames and updates iptables rules atomically (zero connectivity interruption) |
 | 📊 **Prometheus Metrics** | Optional (`ENABLE_METRICS=true`) — exposes a `/metrics` endpoint (default `127.0.0.1:9100`, configurable via `METRICS_PORT`/`METRICS_BIND`) with VPN status, restart count, DoT state, and uptime |
 | 🛡️ **Capability Drop** | Done at the container level with `cap_drop` / `cap_add` (see [Capability Drop](#capability-drop-optional)). The old `DROP_CAPS` variable is deprecated and has no effect. |
@@ -378,7 +380,10 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `METRICS_BIND` | `127.0.0.1` | Address the metrics endpoint binds to. Default is loopback-only (never reachable from outside the container). Set to `0.0.0.0` as an **explicit opt-in** to allow scraping from the LAN (e.g. a remote Prometheus) — the firewall then opens the matching INPUT rule. ⚠️ Exposes VPN status to the network — restrict to a trusted network. |
 | `DROP_CAPS` | `false` | **Deprecated - has no effect.** The previous implementation only dropped capabilities inside a short-lived helper process. Use `cap_drop` / `cap_add` in docker-compose instead (see [Capability Drop](#capability-drop-optional)). A warning is logged if set to `true`. |
 | `ALLOW_EXTERNAL_PROXY_ACCESS` | `false` | Set to `true` to allow external connections to the proxy port (`PROXY_PORT`, default: 3128). By default, the port is only accessible from the Docker network. **Requires `PROXY_USER` and `PROXY_PASS`**: the container refuses to start an unauthenticated proxy that is reachable from outside (see `ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY`). ⚠️ **Firewall-permissive mode** — only use if you understand the security implications. |
-| `EXTRA_INPUT_PORTS` | *(empty)* | Comma-separated list of extra INPUT ports (1-65535) opened in the firewall, **restricted to the Docker network subnet** (same posture as `PROXY_PORT`). Useful when another container shares this container's network namespace (`network_mode: "container:vpn"`) and must be reachable from the Docker network (e.g. a recursive unbound on port 5335). Empty by default: nothing is opened. Invalid entries are logged and skipped. Ports are not published automatically: publish them on the container that owns the network namespace. |
+| `ENABLE_DNS_RECURSIVE` | `false` | Set to `true` to run a dedicated `unbound` instance performing full recursive resolution from the DNS root servers with strict DNSSEC validation (RFC 5011 auto trust anchor, qname minimisation). Independent from `ENABLE_DOT`: both can run at the same time. Recursion egress follows the kill switch (queries leave only through the VPN tunnel). |
+| `RECURSIVE_DNS_PORT` | `5335` | Listening port of the recursive resolver (inside the container). Forbidden values: `53` (dnsmasq), `5053` (the DoT unbound), `PROXY_PORT`/`PROXY_PORT+1`, and `METRICS_PORT` when metrics are enabled. Honor the same port in your Docker port mapping. |
+| `ALLOW_EXTERNAL_RECURSIVE_ACCESS` | `false` | Set to `true` to open the recursive DNS port beyond the Docker network subnet (LAN access behind a published port). ⚠️ Explicit opt-in — the unbound ACL still limits clients to `RECURSIVE_DNS_ALLOWED_NETS`. |
+| `RECURSIVE_DNS_ALLOWED_NETS` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Comma-separated list of CIDR networks allowed to query the recursive resolver (unbound ACL; invalid entries are logged and skipped). The resolver refuses everything else — it is never an open resolver. |
 | `ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY` | `false` | Explicit override: allow `ALLOW_EXTERNAL_PROXY_ACCESS=true` **without** credentials. This creates an open proxy - anyone who can reach the port can use your VPN. Not recommended. |
 | `PROXY_ALLOW_PRIVATE_NETWORKS` | `false` | By default, proxy clients **cannot** reach private networks through the proxy (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, the Tailscale range `100.64.0.0/10`, link-local, and the container's own loopback services). Set to `true` to allow it (e.g. to browse LAN or tailnet web UIs through the proxy). |
 | `PROXY_RUN_USER` | `vpn` | Unprivileged user that Privoxy runs as. Also used by the iptables rule that blocks proxy access to private networks. |
@@ -821,6 +826,44 @@ DNS_SPLIT: "corp.local=10.0.0.53,internal.net=10.0.1.53:5353"
 | `ENABLE_DOT=false` | dnsmasq `server=/domain/ip#port` directives |
 
 The internal resolver receives queries for the specified domain in **plain DNS** (no TLS) — this is intentional for RFC-1918 resolvers that do not support TLS.
+
+---
+
+## Recursive DNS Resolver (Optional)
+
+Enable with `ENABLE_DNS_RECURSIVE=true`: the container runs a **dedicated `unbound` instance** that performs full recursive resolution straight from the DNS root servers (no forwarder, no third party), with **strict DNSSEC validation** (RFC 5011 auto-managed trust anchor, qname minimisation, bogus data → SERVFAIL).
+
+It is a second, fully independent `unbound` process: own config, own RFC 5011 anchor, own PID. `ENABLE_DOT` and `ENABLE_DNS_RECURSIVE` can both be `true` at the same time, and it runs in parallel with dnsmasq on its own port (`RECURSIVE_DNS_PORT`, default `5335`).
+
+```yaml
+environment:
+  ENABLE_DNS_RECURSIVE: "true"
+  RECURSIVE_DNS_PORT: "5335"
+  # LAN access for blocky / another resolver behind the published port:
+  ALLOW_EXTERNAL_RECURSIVE_ACCESS: "true"
+  RECURSIVE_DNS_ALLOWED_NETS: "192.168.2.0/24"
+
+ports:
+  - "5335:5335"
+```
+
+Point a resolver such as blocky at it:
+
+```yaml
+upstreams:
+  - tcp+udp:192.168.2.10:5335   # the Docker host running this container
+```
+
+**Security posture (in depth):**
+
+- **Refuse-by-default ACL**: unbound only answers loopback + `RECURSIVE_DNS_ALLOWED_NETS` (default: the RFC 1918 ranges). An accidentally Internet-exposed published port does **not** turn this into an open resolver / amplification DDoS source.
+- **Firewall**: the recursive port is opened in INPUT only for the Docker network subnet by default (same posture as `PROXY_PORT`); fully open only with the explicit `ALLOW_EXTERNAL_RECURSIVE_ACCESS=true` opt-in.
+- **Tunnel-only egress**: recursion follows the kill switch — root/TLD/authoritative servers are only reachable through the VPN tunnel. If the tunnel drops, recursive resolution fails instead of leaking via eth0.
+- **Strict DNSSEC**: validation is never disabled. When the RFC 5011 anchor file cannot be provisioned (read-only rootfs without the `/var/lib/unbound` volume), the static KSK-2024 trust anchor is used as a fail-closed fallback.
+- **IPv4 only** (`do-ip6: no`), same posture as the DoT resolver.
+- **Auxiliary service**: a failure never takes the VPN stack down; the supervisor restarts it in place on the next keepalive cycle. It is intentionally **not** part of the container healthcheck (resolution depends on the tunnel being up).
+
+When `ENABLE_DNS_BLOCKLIST=true` and a compiled unbound blocklist exists, the recursive instance also serves the blocklist (`include:` of the compiled file) — the same blocking applies to LAN clients.
 
 ---
 
@@ -1745,6 +1788,8 @@ By default, the HTTP proxy (port `PROXY_PORT`, default: `3128`) is **firewall-re
 
 This is a **security-by-default** design. External traffic to the proxy port is blocked by the container's iptables rules.
 
+The recursive DNS resolver port (`RECURSIVE_DNS_PORT`, default 5335, `ENABLE_DNS_RECURSIVE=true`) follows the same posture: INPUT is opened only for the Docker network subnet by default, and for the LAN only with the explicit `ALLOW_EXTERNAL_RECURSIVE_ACCESS=true` opt-in (see [Recursive DNS Resolver](#recursive-dns-resolver-optional)).
+
 #### Symptom: Cannot Access Proxy from Another Physical Host
 
 ```
@@ -1845,35 +1890,6 @@ iptables -A INPUT -p tcp --dport ${PROXY_PORT} -m conntrack --ctstate NEW,ESTABL
 - Public WiFi networks
 - Cloud instances with public IPs
 - DMZs or exposed networks
-
-### Extra input ports (EXTRA_INPUT_PORTS)
-
-`EXTRA_INPUT_PORTS` is an opt-in, comma-separated list of extra INPUT ports
-(e.g. `"5335,8053"`), opened by the firewall and **restricted to the Docker
-network subnet** - the same posture as `PROXY_PORT`.
-
-Typical use case: another container shares this container's network namespace
-(`network_mode: "container:vpn-fr"`) and runs a service that other containers
-on the same Docker network must reach - e.g. a recursive `unbound` bound to
-`0.0.0.0:5335` in the VPN network namespace. Its upstream traffic leaves
-through the VPN tunnel, and other containers (e.g. blocky) can query it at
-`<vpn-container>:5335`.
-
-```yaml
-    environment:
-      # ...
-      EXTRA_INPUT_PORTS: "5335"
-```
-
-Notes:
-
-- Empty by default: no port is opened.
-- Each entry must be a port between 1 and 65535. Invalid entries are logged
-  (WARN) and skipped - a typo does not take the VPN container down.
-- Rules are idempotent (`-C` before `-A`) and applied for both IPv4 and IPv6.
-- Ports are **not published** automatically: publish them on the container
-  that owns the network namespace (the one using `network_mode: "container:..."`),
-  not on this container.
 
 ### Verifying the Firewall State
 
@@ -2165,6 +2181,7 @@ Check that `ENABLE_NETBIRD=true` and either a valid `NETBIRD_SETUP_KEY` or a per
 | Idea | Status |
 |---|---|
 | DNSSEC validation | ✅ Implemented — `ENABLE_DNSSEC=true` |
+| Recursive resolver | ✅ Implemented — `ENABLE_DNS_RECURSIVE=true` (dedicated unbound resolving from the DNS root, strict DNSSEC, refuse-by-default ACL) |
 | DoT certificate pinning | ✅ Implemented — `DOT_TLS_CERT_BUNDLE` |
 | DNS-over-HTTPS (DoH) | ✅ Implemented — `https://` prefix in `DOT_DNS_SERVERS` |
 | Capability drop | ✅ Implemented at the container level — `cap_drop` / `cap_add` in compose (`DROP_CAPS` is deprecated and has no effect) |
@@ -2204,4 +2221,5 @@ Check that `ENABLE_NETBIRD=true` and either a valid `NETBIRD_SETUP_KEY` or a per
 ## License
 
 See the [LICENSE](LICENSE) file in this repository.
+
 
