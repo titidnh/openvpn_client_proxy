@@ -380,7 +380,7 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `METRICS_BIND` | `127.0.0.1` | Address the metrics endpoint binds to. Default is loopback-only (never reachable from outside the container). Set to `0.0.0.0` as an **explicit opt-in** to allow scraping from the LAN (e.g. a remote Prometheus) — the firewall then opens the matching INPUT rule. ⚠️ Exposes VPN status to the network — restrict to a trusted network. |
 | `DROP_CAPS` | `false` | **Deprecated - has no effect.** The previous implementation only dropped capabilities inside a short-lived helper process. Use `cap_drop` / `cap_add` in docker-compose instead (see [Capability Drop](#capability-drop-optional)). A warning is logged if set to `true`. |
 | `ALLOW_EXTERNAL_PROXY_ACCESS` | `false` | Set to `true` to allow external connections to the proxy port (`PROXY_PORT`, default: 3128). By default, the port is only accessible from the Docker network. **Requires `PROXY_USER` and `PROXY_PASS`**: the container refuses to start an unauthenticated proxy that is reachable from outside (see `ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY`). ⚠️ **Firewall-permissive mode** — only use if you understand the security implications. |
-| `ENABLE_DNS_RECURSIVE` | `false` | Set to `true` to run a dedicated `unbound` instance performing full recursive resolution from the DNS root servers with strict DNSSEC validation (RFC 5011 auto trust anchor, qname minimisation). Independent from `ENABLE_DOT`: both can run at the same time. Recursion egress follows the kill switch (queries leave only through the VPN tunnel). |
+| `ENABLE_DNS_RECURSIVE` | `false` | Set to `true` to run a dedicated `unbound` instance performing full recursive resolution from the DNS root servers with strict DNSSEC validation (RFC 5011 auto trust anchor, qname minimisation). Independent from `ENABLE_DOT`: both can run at the same time. Recursion egress follows the kill switch (queries leave only through the VPN tunnel). **Provider-dependent**: requires a VPN exit that does not hijack outbound UDP/53 — see [Recursive DNS Resolver (Optional)](#recursive-dns-resolver-optional). |
 | `RECURSIVE_DNS_PORT` | `5335` | Listening port of the recursive resolver (inside the container). Forbidden values: `53` (dnsmasq), `5053` (the DoT unbound), `PROXY_PORT`/`PROXY_PORT+1`, and `METRICS_PORT` when metrics are enabled. Honor the same port in your Docker port mapping. |
 | `ALLOW_EXTERNAL_RECURSIVE_ACCESS` | `false` | Set to `true` to open the recursive DNS port beyond the Docker network subnet (LAN access behind a published port). ⚠️ Explicit opt-in — the unbound ACL still limits clients to `RECURSIVE_DNS_ALLOWED_NETS`. |
 | `RECURSIVE_DNS_ALLOWED_NETS` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Comma-separated list of CIDR networks allowed to query the recursive resolver (unbound ACL; invalid entries are logged and skipped). The resolver refuses everything else — it is never an open resolver. |
@@ -865,6 +865,22 @@ upstreams:
 - **Auxiliary service**: a failure never takes the VPN stack down; the supervisor restarts it in place on the next keepalive cycle. It is intentionally **not** part of the container healthcheck (resolution depends on the tunnel being up).
 
 When `ENABLE_DNS_BLOCKLIST=true` and a compiled unbound blocklist exists, the recursive instance also serves the blocklist (`include:` of the compiled file) — the same blocking applies to LAN clients.
+
+### Provider-dependent: exits that hijack UDP/53
+
+Full recursion requires plain UDP/53 egress to the root/TLD/authoritative servers through the tunnel. Some VPN providers transparently intercept **all** outbound UDP/53 traffic at the exit server and answer via their own resolvers. Such a resolver still answers ordinary client lookups (`RD=1`, `A`/`AAAA` — so `nslookup`/`dig` through the tunnel keep working and the tunnel healthcheck stays green), but refuses the `RD=0` and root-zone queries an iterative resolver sends. On such an exit the recursive instance SERVFAILs **every** name and the RFC 5011 anchor can never be provisioned — no container-side setting can fix this.
+
+Probe an exit with a raw root-zone query (a real root server is authoritative for `.`, so it can never reply `REFUSED` to this):
+
+```sh
+# ". NS IN" with RD=0 (what an iterative resolver actually sends), to i.root-servers.net
+printf '\xab\xcd\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0e\x00\x01' \
+  | docker exec -i <container> nc -u -w 3 192.36.148.17 53 | od -A d -t x1 | head -2
+# legit exit:     ab cd 84 00 ... (QR + AA, rcode 0, large NS referral)
+# hijacking exit: ab cd 80 85 ... (REFUSED + RA — no root server can produce this)
+```
+
+If the exit hijacks UDP/53, recursion cannot work through it. Pick another exit/provider, or fall back to `ENABLE_DOT=true` / direct DoT upstreams for the LAN resolver.
 
 ---
 
@@ -2106,6 +2122,10 @@ Or re-initialise the root trust anchor:
 ```sh
 docker exec <container> unbound-anchor -a /var/lib/unbound/root.key -v
 ```
+
+### Recursive resolver SERVFAILs everything (UDP/53 hijacked at the exit)
+
+If `ENABLE_DNS_RECURSIVE=true` SERVFAILs every name while plain `nslookup` through the tunnel still works, check the recursive instance logs for every root-server reply being dropped as `query response was categorized as THROWAWAY`: the VPN provider is intercepting all outbound UDP/53 at its exit server. Its resolver answers client queries but refuses the `RD=0` / root-zone queries unbound sends, so iteration never gets past the root prime (and the RFC 5011 anchor never provisions). Confirm with the raw probe in [Recursive DNS Resolver (Optional)](#recursive-dns-resolver-optional); if confirmed, switch exit/provider or fall back to `ENABLE_DOT=true`.
 
 ### Metrics endpoint not responding
 
