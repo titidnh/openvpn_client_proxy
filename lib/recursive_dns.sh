@@ -44,7 +44,11 @@ recursive_allowed_nets() {
         prefix="${entry#*/}"
         [ "$prefix" = "$entry" ] && prefix="32"
 
-        if ! [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+        if ! [[ "$ip" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] ||
+           [ "$((10#${BASH_REMATCH[1]}))" -gt 255 ] ||
+           [ "$((10#${BASH_REMATCH[2]}))" -gt 255 ] ||
+           [ "$((10#${BASH_REMATCH[3]}))" -gt 255 ] ||
+           [ "$((10#${BASH_REMATCH[4]}))" -gt 255 ] ||
            ! [[ "$prefix" =~ ^[0-9]+$ ]] ||
            [ "$prefix" -lt 0 ] || [ "$prefix" -gt 32 ]; then
             log_json WARN "recursive_allowed_nets" \
@@ -216,7 +220,6 @@ ${acl}
 
     harden-glue: yes
     minimal-responses: yes
-    refuse-any: yes
     unwanted-reply-threshold: 10000000
 
     cache-min-ttl: 60
