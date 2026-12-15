@@ -577,7 +577,9 @@ start_unbound() {
 
     configure_unbound || return 0
 
-    pkill -9 -f "^unbound -d" 2>/dev/null || true
+    # Targeted cleanup: NEVER a broad "pkill unbound" here, it would also
+    # kill the recursive resolver instance (same binary, different config).
+    pkill -9 -f "^unbound -d -c ${UNBOUND_CONF}" 2>/dev/null || true
     sleep 1
 
     unbound -d -c "$UNBOUND_CONF" &
@@ -642,7 +644,8 @@ restart_unbound_if_needed() {
         log_json WARN "supervisor" \
             "unbound process died - restarting immediately"
 
-        pkill -9 -f "^unbound" 2>/dev/null || true
+        # Targeted: the recursive resolver instance (if enabled) must survive
+        pkill -9 -f "^unbound -d -c ${UNBOUND_CONF}" 2>/dev/null || true
         sleep 1
 
         configure_unbound || return 1
@@ -666,7 +669,8 @@ restart_unbound_if_needed() {
         log_json WARN "supervisor" \
             "unbound port unresponsive - hard restart"
 
-        pkill -9 -f "^unbound" 2>/dev/null || true
+        # Targeted: the recursive resolver instance (if enabled) must survive
+        pkill -9 -f "^unbound -d -c ${UNBOUND_CONF}" 2>/dev/null || true
         sleep 2
 
         configure_unbound || return 1
@@ -849,4 +853,5 @@ start_dot_ip_refresh() {
         "refresh loop started" \
         "pid=${SERVICE_PIDS[dot_refresh]}"
 }
+
 

@@ -156,7 +156,13 @@ services:
       #    "9100:9100" (the container firewall then opens the matching INPUT
       #    rule - reserve for a trusted network)
       # - "127.0.0.1:9100:9100"
-    
+
+      # Recursive DNS resolver (optional, ENABLE_DNS_RECURSIVE=true):
+      # full recursion from the DNS root, DNSSEC validated. Publish on the
+      # LAN for blocky/other resolvers (also set
+      # ALLOW_EXTERNAL_RECURSIVE_ACCESS=true), e.g.:
+      # - "${RECURSIVE_DNS_PORT:-5335}:${RECURSIVE_DNS_PORT:-5335}"
+
     environment:
       # =================================================================
       # PROFILE: DEFAULT (STANDARD - Uncomment this section)
@@ -195,6 +201,16 @@ services:
       ENABLE_TAILSCALE: "${ENABLE_TAILSCALE:-false}"
       ENABLE_NETBIRD: "${ENABLE_NETBIRD:-false}"
       ENABLE_DNSSEC: "${ENABLE_DNSSEC:-false}"
+
+      # Recursive DNS resolver (optional): dedicated unbound resolving
+      # from the root, strict DNSSEC (RFC 5011), tunnel-only egress.
+      # Independent from ENABLE_DOT (both can run at the same time).
+      # Publish the port above + ALLOW_EXTERNAL_RECURSIVE_ACCESS=true
+      # for LAN access.
+      ENABLE_DNS_RECURSIVE: "${ENABLE_DNS_RECURSIVE:-false}"
+      RECURSIVE_DNS_PORT: "${RECURSIVE_DNS_PORT:-5335}"
+      ALLOW_EXTERNAL_RECURSIVE_ACCESS: "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:-false}"
+      RECURSIVE_DNS_ALLOWED_NETS: "${RECURSIVE_DNS_ALLOWED_NETS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
 
       # Periodic re-resolution of VPN remotes ("pinned IPs" debt)
       # 3600 = every hour; 0 = disable
@@ -305,4 +321,5 @@ volumes:
 # secrets:
 #   proxy_pass:
 #     file: ./secrets/proxy_pass.txt
+
 

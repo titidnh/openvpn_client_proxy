@@ -12,7 +12,7 @@ A single workflow, `docker-publish.yml`, runs two jobs:
 2. **ShellCheck** — `shellcheck -S error` on all scripts + `tests/security_regression.bats`
 3. **OpenVPN parser tests** — `CODE="$GITHUB_WORKSPACE" bash tests/parse_tests.sh` (self-contained: no root, no network)
 4. **Security regression tests** — `bats tests/security_regression.bats` (blocking)
-5. **Legacy bats suite** — `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats` — fixed (October 2026, backlog Q1 of docs/SECURITY_REVIEW.md) and now blocking
+5. **Legacy bats suite** — `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats`, `recursive_dns.bats` — fixed (October 2026, backlog Q1 of docs/SECURITY_REVIEW.md) and now blocking
 
 ### Job `build-and-push` (after `checks`, except on pull requests)
 
@@ -65,4 +65,5 @@ chmod +x .git/hooks/pre-commit
 |---|---|---|
 | `tests/parse_tests.sh` | OpenVPN `remote` parsing (CRLF, BOM, `<connection>` blocks, `rport`) — self-contained | Blocking |
 | `tests/security_regression.bats` | Security regressions | Blocking |
-| `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats` | Legacy suite — fixed (October 2026) | Blocking |
+| `tests/common.bats`, `dns_blocklist.bats`, `dns_runtime.bats`, `dot.bats`, `firewall.bats`, `recursive_dns.bats` | Legacy suite — fixed (October 2026) | Blocking |
+

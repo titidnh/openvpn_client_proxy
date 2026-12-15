@@ -14,7 +14,7 @@ sleep_wait() {
 # iteration -> permanent blockage until the container restarts).
 stop_stack() {
     local s
-    for s in vpn nginx privoxy unbound dnsmasq; do
+    for s in vpn nginx privoxy unbound unbound_recursive dnsmasq; do
         kill_if_running "${SERVICE_PIDS[$s]:-0}"
         SERVICE_PIDS[$s]=0
     done
@@ -258,6 +258,16 @@ supervise_all() {
             continue
         fi
 
+        # Opt-in recursive resolver (ENABLE_DNS_RECURSIVE): independent
+        # auxiliary service - a failure must not compromise the VPN stack
+        # (non-fatal by design; queries also need the tunnel to answer).
+        if recursive_dns_enabled; then
+            if ! start_unbound_recursive; then
+                log_json ERROR "supervisor" \
+                    "recursive resolver failed to start (non-fatal)"
+            fi
+        fi
+
         if [ "$_BG_METRICS_STARTED" -eq 0 ]; then
             start_metrics
             _BG_METRICS_STARTED=1
@@ -323,7 +333,7 @@ supervise_all() {
 
         update_metrics
 
-        log_json INFO "supervisor" "all services running" "vpn=${SERVICE_PIDS[vpn]}" "dnsmasq=${SERVICE_PIDS[dnsmasq]:-unknown}" "privoxy=${SERVICE_PIDS[privoxy]:-unknown}" "nginx_auth=${SERVICE_PIDS[nginx]:-disabled}" "tailscaled=${SERVICE_PIDS[tailscaled]:-disabled}" "netbird=${SERVICE_PIDS[netbird]:-disabled}" "unbound=${SERVICE_PIDS[unbound]:-disabled}" "metrics=${SERVICE_PIDS[metrics]:-disabled}" "dot_refresh=${SERVICE_PIDS[dot_refresh]:-disabled}" "blocklist_refresh=${SERVICE_PIDS[blocklist_refresh]:-disabled}"
+        log_json INFO "supervisor" "all services running" "vpn=${SERVICE_PIDS[vpn]}" "dnsmasq=${SERVICE_PIDS[dnsmasq]:-unknown}" "privoxy=${SERVICE_PIDS[privoxy]:-unknown}" "nginx_auth=${SERVICE_PIDS[nginx]:-disabled}" "tailscaled=${SERVICE_PIDS[tailscaled]:-disabled}" "netbird=${SERVICE_PIDS[netbird]:-disabled}" "unbound=${SERVICE_PIDS[unbound]:-disabled}" "unbound_recursive=${SERVICE_PIDS[unbound_recursive]:-disabled}" "metrics=${SERVICE_PIDS[metrics]:-disabled}" "dot_refresh=${SERVICE_PIDS[dot_refresh]:-disabled}" "blocklist_refresh=${SERVICE_PIDS[blocklist_refresh]:-disabled}"
 
         log_json INFO "supervisor" "waiting 40s before first healthcheck for stability..."
         sleep_wait 40
@@ -501,6 +511,14 @@ supervise_all() {
                 fi
             fi
 
+            if [ "$fail" -eq 0 ] && [ "${ENABLE_DNS_RECURSIVE:-false}" = "true" ]; then
+                if ! is_process_running "${SERVICE_PIDS[unbound_recursive]:-0}"; then
+                    log_json WARN "supervisor" \
+                        "recursive unbound process died - restarting in place"
+                    restart_unbound_recursive_if_needed || true
+                fi
+            fi
+
             if [ "$fail" -eq 0 ]; then
                 # C8: the blocklist refresh (subshell) can relaunch dnsmasq
                 # without updating SERVICE_PIDS. Re-read the real PID before
@@ -566,10 +584,11 @@ supervise_all() {
         kill_if_running "${SERVICE_PIDS[tailscaled]}"
         kill_if_running "${SERVICE_PIDS[netbird]}"
         kill_if_running "${SERVICE_PIDS[unbound]}"
+        kill_if_running "${SERVICE_PIDS[unbound_recursive]}"
 
         local pids_to_wait=""
         local pid
-        for pid in "${SERVICE_PIDS[vpn]}" "${SERVICE_PIDS[privoxy]}" "${SERVICE_PIDS[nginx]}" "${SERVICE_PIDS[dnsmasq]}" "${SERVICE_PIDS[tailscaled]}" "${SERVICE_PIDS[netbird]}" "${SERVICE_PIDS[unbound]}"; do
+        for pid in "${SERVICE_PIDS[vpn]}" "${SERVICE_PIDS[privoxy]}" "${SERVICE_PIDS[nginx]}" "${SERVICE_PIDS[dnsmasq]}" "${SERVICE_PIDS[tailscaled]}" "${SERVICE_PIDS[netbird]}" "${SERVICE_PIDS[unbound]}" "${SERVICE_PIDS[unbound_recursive]}"; do
             if [ -n "$pid" ] && [ "$pid" -ne 0 ]; then
                 pids_to_wait="$pids_to_wait $pid"
             fi
@@ -588,6 +607,7 @@ supervise_all() {
         SERVICE_PIDS[tailscaled]=0
         SERVICE_PIDS[netbird]=0
         SERVICE_PIDS[unbound]=0
+        SERVICE_PIDS[unbound_recursive]=0
 
         DOT_RESOLVED_IPS=""
         unset DOT_HOST_IP_MAP
@@ -610,3 +630,4 @@ supervise_all() {
         fi
     done
 }
+

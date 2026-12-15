@@ -65,6 +65,11 @@ readonly DEFAULT_PROXY_PORT="3128"
 readonly DEFAULT_DNS_PORT="53"
 readonly DEFAULT_DOT_PORT="853"
 readonly DEFAULT_METRICS_PORT="9100"
+# Recursive resolver (opt-in second unbound instance): 5335 stays clear of
+# dnsmasq (127.0.0.1:53), the DoT unbound (127.0.0.1:5053) and the proxy.
+readonly DEFAULT_RECURSIVE_DNS_PORT="5335"
+# unbound ACL allowlist: refuse by default, allow loopback + these nets.
+readonly DEFAULT_RECURSIVE_DNS_ALLOWED_NETS="10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 # ===========================================================================
 # Environment variable validation
@@ -191,6 +196,49 @@ validate_environment() {
     validate_boolean "TAILSCALE_NO_LOGS_NO_SUPPORT" "${TAILSCALE_NO_LOGS_NO_SUPPORT:-true}" || validation_failed=1
     validate_boolean "NETBIRD_PQ_MLKEM" "${NETBIRD_PQ_MLKEM:-false}" || validation_failed=1
     validate_boolean "NETBIRD_PQ_MLKEM_STRICT" "${NETBIRD_PQ_MLKEM_STRICT:-false}" || validation_failed=1
+    validate_boolean "ENABLE_DNS_RECURSIVE" "${ENABLE_DNS_RECURSIVE:-false}" || validation_failed=1
+    validate_boolean "ALLOW_EXTERNAL_RECURSIVE_ACCESS" "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:-false}" || validation_failed=1
+
+    # Recursive DNS resolver (opt-in second unbound instance): valid port,
+    # no collision with the other listeners of the container. The instance
+    # binds 0.0.0.0: a shared port would break BOTH services at bind time.
+    if [ "${ENABLE_DNS_RECURSIVE:-false}" = "true" ]; then
+        local recursive_port="${RECURSIVE_DNS_PORT:-$DEFAULT_RECURSIVE_DNS_PORT}"
+        validate_number "RECURSIVE_DNS_PORT" "$recursive_port" || validation_failed=1
+        validate_port "RECURSIVE_DNS_PORT" "$recursive_port" || validation_failed=1
+
+        case "$recursive_port" in
+            53)
+                log_json ERROR "validate_environment" \
+                    "RECURSIVE_DNS_PORT 53 conflicts with dnsmasq (the container resolver)"
+                validation_failed=1
+                ;;
+            5053)
+                log_json ERROR "validate_environment" \
+                    "RECURSIVE_DNS_PORT 5053 conflicts with the local DoT unbound instance"
+                validation_failed=1
+                ;;
+        esac
+
+        if [[ "$recursive_port" = "${PROXY_PORT:-3128}" ]] ||
+           [[ "$recursive_port" = "$(( ${PROXY_PORT:-3128} + 1 ))" ]]; then
+            log_json ERROR "validate_environment" \
+                "RECURSIVE_DNS_PORT ${recursive_port} conflicts with the proxy port (PROXY_PORT / PROXY_PORT+1)"
+            validation_failed=1
+        fi
+
+        if [ "${ENABLE_METRICS:-false}" = "true" ] &&
+           [[ "$recursive_port" = "${METRICS_PORT:-9100}" ]]; then
+            log_json ERROR "validate_environment" \
+                "RECURSIVE_DNS_PORT ${recursive_port} conflicts with METRICS_PORT"
+            validation_failed=1
+        fi
+
+        if [ "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:-false}" = "true" ]; then
+            log_json WARN "validate_environment" \
+                "recursive resolver reachable from the network (explicit opt-in) - restrict to a trusted LAN: the unbound ACL limits clients to RECURSIVE_DNS_ALLOWED_NETS, an Internet-exposed port stays refused"
+        fi
+    fi
 
     # Prometheus metrics: valid port + valid listen address
     # (METRICS_BIND must be an IP; 0.0.0.0 triggers a warning).
@@ -894,7 +942,6 @@ init_environment() {
     : "${PROXY_PASS:=}"
     : "${PROXY_PROFILE:=normal}"
     : "${ALLOW_EXTERNAL_PROXY_ACCESS:=false}"
-    : "${EXTRA_INPUT_PORTS:=}"
     : "${PROXY_TEST_HOST:=$DEFAULT_PROXY_TEST_HOST}"
     : "${PROXY_TEST_URL:=$DEFAULT_PROXY_TEST_URL}"
     
@@ -923,6 +970,14 @@ init_environment() {
     : "${ENABLE_DNSSEC:=false}"
     : "${DOT_TLS_CERT_BUNDLE:=}"
     : "${DNS_SPLIT:=}"
+
+    # Recursive DNS resolver (opt-in, independent of ENABLE_DOT)
+    : "${ENABLE_DNS_RECURSIVE:=false}"
+    : "${RECURSIVE_DNS_PORT:=$DEFAULT_RECURSIVE_DNS_PORT}"
+    : "${RECURSIVE_DNS_ALLOWED_NETS:=$DEFAULT_RECURSIVE_DNS_ALLOWED_NETS}"
+    : "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:=false}"
+    : "${RECURSIVE_ANCHOR_FILE:=/var/lib/unbound/root-recursive.key}"
+    : "${UNBOUND_RECURSIVE_CONF:=/run/unbound/unbound-recursive.conf}"
 
     # DNS ad/tracking blocking
     : "${ENABLE_DNS_BLOCKLIST:=false}"
@@ -999,6 +1054,7 @@ init_environment() {
     SERVICE_PIDS[nginx]="${SERVICE_PIDS[nginx]:-0}"
     SERVICE_PIDS[dnsmasq]="${SERVICE_PIDS[dnsmasq]:-0}"
     SERVICE_PIDS[unbound]="${SERVICE_PIDS[unbound]:-0}"
+    SERVICE_PIDS[unbound_recursive]="${SERVICE_PIDS[unbound_recursive]:-0}"
     SERVICE_PIDS[tailscaled]="${SERVICE_PIDS[tailscaled]:-0}"
     SERVICE_PIDS[netbird]="${SERVICE_PIDS[netbird]:-0}"
     SERVICE_PIDS[metrics]="${SERVICE_PIDS[metrics]:-0}"
@@ -1015,4 +1071,5 @@ if [ "${COMMON_SH_LOADED+x}" != "true" ]; then
     COMMON_SH_LOADED=true
     log_json DEBUG "common.sh" "Common functions loaded" "version=${SCRIPT_VERSION}" "date=${SCRIPT_DATE}"
 fi
+
 

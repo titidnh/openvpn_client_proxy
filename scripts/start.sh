@@ -9,6 +9,7 @@ source "/usr/local/lib/firewall.sh"
 source "/usr/local/lib/dns_runtime.sh"
 source "/usr/local/lib/dns_blocklist.sh"
 source "/usr/local/lib/dot.sh"
+source "/usr/local/lib/recursive_dns.sh"
 source "/usr/local/lib/wireguard.sh"
 source "/usr/local/lib/supervisor.sh"
 source "/usr/local/lib/selftest.sh"
@@ -905,4 +906,5 @@ log_json INFO "start.sh" \
 mkdir -p "$METRICS_DIR"
 
 supervise_all
+
 
