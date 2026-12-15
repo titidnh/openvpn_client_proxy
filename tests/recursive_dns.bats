@@ -148,6 +148,8 @@ mock_recursive_dependencies() {
     grep -q "val-permissive-mode: no" "$UNBOUND_RECURSIVE_CONF"
     grep -q "harden-dnssec-stripped: yes" "$UNBOUND_RECURSIVE_CONF"
     grep -q "qname-minimisation: yes" "$UNBOUND_RECURSIVE_CONF"
+    # Tunnel-safe EDNS: no IP fragmentation behind the VPN tunnel
+    grep -q "edns-buffer-size: 1232" "$UNBOUND_RECURSIVE_CONF"
     # Static KSK-2024 anchor fallback (unbound-anchor mock fails)
     grep -q 'trust-anchor: ". IN DS 38696' "$UNBOUND_RECURSIVE_CONF"
     ! grep -q "auto-trust-anchor-file" "$UNBOUND_RECURSIVE_CONF"

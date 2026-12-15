@@ -201,6 +201,13 @@ server:
     hide-version: yes
     use-caps-for-id: no
 
+    # Tunnel-safe EDNS: advertise 1232 so upstream replies never need IP
+    # fragmentation. The VPN tunnel's effective MTU is below 1500 and
+    # fragmented DNSSEC answers (root DNSKEY RRset) are routinely lost,
+    # which makes the validator SERVFAIL everything. 1232 is the DNS
+    # flag day recommendation.
+    edns-buffer-size: 1232
+
     # Access control: refuse by default; the most specific net wins.
     access-control: 0.0.0.0/0 refuse
 ${acl}

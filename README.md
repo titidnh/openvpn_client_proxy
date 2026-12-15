@@ -859,6 +859,7 @@ upstreams:
 - **Refuse-by-default ACL**: unbound only answers loopback + `RECURSIVE_DNS_ALLOWED_NETS` (default: the RFC 1918 ranges). An accidentally Internet-exposed published port does **not** turn this into an open resolver / amplification DDoS source.
 - **Firewall**: the recursive port is opened in INPUT only for the Docker network subnet by default (same posture as `PROXY_PORT`); fully open only with the explicit `ALLOW_EXTERNAL_RECURSIVE_ACCESS=true` opt-in.
 - **Tunnel-only egress**: recursion follows the kill switch — root/TLD/authoritative servers are only reachable through the VPN tunnel. If the tunnel drops, recursive resolution fails instead of leaking via eth0.
+- **Fragmentation-safe EDNS** (`edns-buffer-size: 1232`): upstream answers never need IP fragmentation. A VPN tunnel's effective MTU is below 1500, and lost fragments (typically the root DNSKEY RRset) make the resolver SERVFAIL everything; 1232 is the DNS flag day recommendation.
 - **Strict DNSSEC**: validation is never disabled. When the RFC 5011 anchor file cannot be provisioned (read-only rootfs without the `/var/lib/unbound` volume), the static KSK-2024 trust anchor is used as a fail-closed fallback.
 - **IPv4 only** (`do-ip6: no`), same posture as the DoT resolver.
 - **Auxiliary service**: a failure never takes the VPN stack down; the supervisor restarts it in place on the next keepalive cycle. It is intentionally **not** part of the container healthcheck (resolution depends on the tunnel being up).
