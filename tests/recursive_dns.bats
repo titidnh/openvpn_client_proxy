@@ -157,9 +157,10 @@ mock_recursive_dependencies() {
 
 @test "generated config uses the RFC 5011 anchor when it can be provisioned" {
     mock_recursive_dependencies
-    # Anchor provisioning succeeds: writes the KSK-2024 DS record
+    # Anchor provisioning succeeds: a real RFC 5011 anchor contains the
+    # root DNSKEY records (NOT the DS bootstrap placeholder)
     unbound-anchor() {
-        printf '. IN DS 38696 8 2 683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16\n' > "$2"
+        printf '. 172800 IN DNSKEY 257 3 8 AwEAAaMCKBJJ0d3AGCoZL3ih8b7Gb0TL8ouC8b8PkrYBhGVSPlhnCkb9E0dDcBaTAA2NFsa0DZKWYVjb2wLBbLraGGZZdDeNbeT1CpnBs0tBgLbUy1N3xKQaaLhXI4oTt4YzS77ycEAz5tVzBzSAXKrDkuMvxhBrpnNsUvnDSLlyAxyj1DG2vHcVDK7TSGvYNy6x4cJstjTQxKMH9Zba04XWk\n' > "$2"
         return 0
     }
 
@@ -169,6 +170,35 @@ mock_recursive_dependencies() {
 
     grep -q "auto-trust-anchor-file: $RECURSIVE_ANCHOR_FILE" "$UNBOUND_RECURSIVE_CONF"
     ! grep -q 'trust-anchor: ". IN DS' "$UNBOUND_RECURSIVE_CONF"
+}
+
+@test "generated config falls back to the static anchor when unbound-anchor left its DS placeholder" {
+    mock_recursive_dependencies
+    # Production bug (observed on vpnfr): unbound-anchor cannot fetch the
+    # root DNSKEY (big reply lost behind the VPN tunnel) and exits 0 having
+    # written its builtin DS bootstrap placeholder. A DS-only file must
+    # never be treated as a provisioned RFC 5011 anchor: validation would
+    # run without a usable anchor and SERVFAIL everything.
+    unbound-anchor() {
+        printf '. IN DS 20326 8 2 E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D\n' > "$2"
+        return 0
+    }
+
+    run configure_unbound_recursive
+    [ "$status" -eq 0 ]
+
+    ! grep -q "auto-trust-anchor-file" "$UNBOUND_RECURSIVE_CONF"
+    grep -q 'trust-anchor: ". IN DS 38696' "$UNBOUND_RECURSIVE_CONF"
+}
+
+@test "generated config honors RECURSIVE_DNS_VERBOSITY for field debugging" {
+    mock_recursive_dependencies
+    RECURSIVE_DNS_VERBOSITY="3"
+
+    run configure_unbound_recursive
+    [ "$status" -eq 0 ]
+
+    grep -q "verbosity: 3" "$UNBOUND_RECURSIVE_CONF"
 }
 
 @test "configure returns 1 when unbound-checkconf rejects the config" {

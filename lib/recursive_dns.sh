@@ -124,6 +124,11 @@ configure_unbound_recursive() {
         return 1
     fi
 
+    # Field debugging knob (0-5): the supervisor regenerates the config on
+    # every in-place restart, so manual edits never survive; raise this
+    # temporarily to trace validation/upstream issues in docker logs.
+    local verbosity="${RECURSIVE_DNS_VERBOSITY:-1}"
+
     # Read-only rootfs: the generated config and root hints live in /run
     # (tmpfs), the RFC 5011 anchor in the /var/lib/unbound volume. /etc is
     # never written.
@@ -141,15 +146,14 @@ configure_unbound_recursive() {
 
     unbound-anchor -a "$anchor" 2>/dev/null || true
 
-    # D1 (same rationale as the DoT path): after October 11, 2026 the root
-    # zone is only signed by KSK-2024 (key tag 38696). Guarantee its
-    # presence even if the image's unbound-anchor still delivers 20326.
-    if [ -f "$anchor" ] && ! grep -q 38696 "$anchor" 2>/dev/null; then
-        sed -i '1i . IN DS 38696 8 2 683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16' \
-            "$anchor" 2>/dev/null || true
-    fi
-
-    if [ -f "$anchor" ] && grep -q 38696 "$anchor" 2>/dev/null; then
+    # A usable RFC 5011 anchor contains DNSKEY records. When unbound-anchor
+    # cannot fetch the root DNSKEY (observed behind VPN tunnels: the big
+    # DNSKEY reply never arrives), it still exits 0 having written its
+    # builtin DS bootstrap placeholder. A DS-only file must not be treated
+    # as a provisioned RFC 5011 anchor: only DNSKEY content upgrades to
+    # RFC 5011 mode, everything else falls back to the inline static
+    # KSK-2024 DS so validation stays on (fail-closed, never insecure).
+    if [ -f "$anchor" ] && grep -q " IN DNSKEY " "$anchor" 2>/dev/null; then
         # D2: chown AFTER unbound-anchor, otherwise root.key is created
         # root:root and unbound (user unbound) cannot update it (RFC 5011).
         chown unbound:unbound "$anchor" 2>/dev/null || true
@@ -157,12 +161,13 @@ configure_unbound_recursive() {
         anchor_mode="rfc5011"
     else
         # Fail-closed fallback: validation MUST stay on even when the
-        # anchor file cannot be provisioned (read-only rootfs without the
-        # unbound-anchor volume). Static KSK-2024 DS - manual update needed
-        # at the next root KSK rollover (RFC 5011 takes over as soon as the
-        # anchor file becomes writable).
+        # anchor could not be provisioned with DNSKEYs (unbound-anchor
+        # bootstrap failed or left its DS-only placeholder, read-only
+        # rootfs without the unbound volume). Static KSK-2024 DS - manual
+        # update needed at the next root KSK rollover (RFC 5011 takes
+        # over as soon as a DNSKEY anchor can be provisioned).
         log_json WARN "configure_unbound_recursive" \
-            "RFC 5011 anchor not writable - using the static KSK-2024 trust anchor"
+            "RFC 5011 anchor not provisionable (no DNSKEY) - using the static KSK-2024 trust anchor"
     fi
 
     local hints_file
@@ -194,7 +199,7 @@ server:
     do-udp: yes
     do-tcp: yes
 
-    verbosity: 1
+    verbosity: ${verbosity}
     logfile: ""
 
     hide-identity: yes
