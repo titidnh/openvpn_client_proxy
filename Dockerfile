@@ -243,6 +243,7 @@ COPY --chmod=0755 lib/common.sh        /usr/local/lib/common.sh
 COPY --chmod=0755 lib/dns_blocklist.sh /usr/local/lib/dns_blocklist.sh
 COPY --chmod=0755 lib/firewall.sh     /usr/local/lib/firewall.sh
 COPY --chmod=0755 lib/dot.sh          /usr/local/lib/dot.sh
+COPY --chmod=0755 lib/recursive_dns.sh /usr/local/lib/recursive_dns.sh
 COPY --chmod=0755 lib/dns_runtime.sh  /usr/local/lib/dns_runtime.sh
 COPY --chmod=0755 lib/wireguard.sh    /usr/local/lib/wireguard.sh
 COPY --chmod=0755 lib/supervisor.sh   /usr/local/lib/supervisor.sh
