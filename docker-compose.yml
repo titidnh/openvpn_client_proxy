@@ -270,6 +270,9 @@ services:
       # Self-hosted NetBird only (cloud default: https://api.netbird.io:443):
       # NETBIRD_MANAGEMENT_URL: "https://netbird.example.com:443"
       # NETBIRD_FLAGS: ""                 # Extra flags for "netbird up"
+      # DNS: dnsmasq stays the single resolver (the image appends
+      # --disable-dns by default). Mesh DNS routes only:
+      # NETBIRD_ACCEPT_DNS: "true"
       # NETBIRD_DATA_DIR: "/var/lib/netbird"
       # Post-quantum ML-KEM exchange (experimental, both peers >= 0.85.0):
       # NETBIRD_PQ_MLKEM: "true"        # appends --enable-pq-mlkem
