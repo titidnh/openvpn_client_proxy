@@ -77,7 +77,8 @@ ARG NETBIRD_SHA256_ARM64=2b441827708e7714050695b5c1050a8e26eb15793933e9e9d9fc933
 # registers the foreground-mode / -F flag, client/cmd/root.go
 # PersistentPreRunE still calls SetFlagsFromEnvVars). The opt-in ML-KEM
 # post-quantum key exchange (`netbird up --enable-pq-mlkem`, registered in
-# client/cmd/pqkem.go) and `--disable-dns` (client/cmd/system.go) are both
+# client/cmd/pqkem.go) as well as `--disable-dns` and
+# `--disable-client-routes` (both registered in client/cmd/system.go) are
 # still present at that tag.
 ARG NETBIRD_SHA256_ARM=9e86a5a1c27576be8ed0d5aaf7bd993d2395eba23cc948352c65ff6024515c37
 
@@ -125,6 +126,7 @@ ENV ENABLE_TAILSCALE=false \
     NETBIRD_MANAGEMENT_URL="" \
     NETBIRD_FLAGS="" \
     NETBIRD_ACCEPT_DNS=false \
+    NETBIRD_ACCEPT_CLIENT_ROUTES=false \
     NETBIRD_DATA_DIR="/var/lib/netbird" \
     VPN_TYPE="openvpn" \
     OPENVPN_ENABLED="true" \

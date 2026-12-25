@@ -95,6 +95,7 @@ setup() {
     [ -z "${NETBIRD_FLAGS:-}" ]
     [ "${NETBIRD_DATA_DIR:-}" = "/var/lib/netbird" ]
     [ "${NETBIRD_ACCEPT_DNS:-}" = "false" ]
+    [ "${NETBIRD_ACCEPT_CLIENT_ROUTES:-}" = "false" ]
     [ "${SERVICE_PIDS[netbird]:-0}" = "0" ]
 }
 
@@ -140,6 +141,7 @@ setup() {
     [ "${NETBIRD_PQ_MLKEM:-}" = "false" ]
     [ "${NETBIRD_PQ_MLKEM_STRICT:-}" = "false" ]
     [ "${NETBIRD_ACCEPT_DNS:-}" = "false" ]
+    [ "${NETBIRD_ACCEPT_CLIENT_ROUTES:-}" = "false" ]
 }
 
 # Test: the new mesh booleans are validated like the other feature flags
@@ -164,6 +166,12 @@ setup() {
 
     init_environment
     NETBIRD_ACCEPT_DNS="invalid"
+
+    run validate_environment
+    [ "$status" -ne 0 ]
+
+    init_environment
+    NETBIRD_ACCEPT_CLIENT_ROUTES="invalid"
 
     run validate_environment
     [ "$status" -ne 0 ]
@@ -194,5 +202,22 @@ setup() {
     NETBIRD_FLAGS=""
     run build_netbird_up_flags
     ! printf '%s\n' "$output" | grep -q -- '--disable-dns'
+
+    # Client routes follow the same policy
+    NETBIRD_ACCEPT_DNS="false"
+    NETBIRD_ACCEPT_CLIENT_ROUTES="false"
+    NETBIRD_FLAGS=""
+    run build_netbird_up_flags
+    printf '%s\n' "$output" | grep -q -- '--disable-client-routes'
+
+    NETBIRD_ACCEPT_CLIENT_ROUTES="true"
+    run build_netbird_up_flags
+    ! printf '%s\n' "$output" | grep -q -- '--disable-client-routes'
+
+    # No duplication when NETBIRD_FLAGS already carries the flag
+    NETBIRD_ACCEPT_CLIENT_ROUTES="false"
+    NETBIRD_FLAGS="--disable-client-routes"
+    run build_netbird_up_flags
+    [ "$(printf '%s\n' "$output" | grep -o -- '--disable-client-routes' | wc -l)" -eq 1 ]
 }
 
