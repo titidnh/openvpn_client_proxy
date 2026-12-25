@@ -22,3 +22,18 @@ CVE-2026-78661
 # v1.18.7). À retirer au re-pinage du prochain release netbird puis
 # re-scanner. Revoir 2027-01.
 CVE-2026-116591
+
+# CVE Go stdlib / x/net publiées le 2026-12-25 : CVE-2026-97044/-97048/
+# -97049/-97050/-97053 (correctifs Go 1.26.12/1.27.5 + x/net 0.64.0).
+# Binaires concernés : tailscale + tailscaled 1.106.6 (dernière stable au
+# 2026-12-25, stdlib v1.27.4 + x/net v0.62.0 - AUCUNE release amont
+# n'embarque encore les correctifs, TarballsVersion relu) et netbird
+# 0.86.0 (même toolchain non corrigé). Entrées transitoires datées pour
+# garder le scan bloquant vert : à retirer au re-pinage du prochain release
+# tailscale OU netbird embarquant les correctifs, puis re-scanner.
+# Revoir 2027-01.
+CVE-2026-97044
+CVE-2026-97048
+CVE-2026-97049
+CVE-2026-97050
+CVE-2026-97053
