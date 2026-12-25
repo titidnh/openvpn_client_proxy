@@ -746,6 +746,21 @@ build_netbird_up_flags() {
         fi
     fi
 
+    # DNS: dnsmasq is the single resolver of the container (DNS leak
+    # protection, blocklist, kill switch). NetBird's DNS management takes
+    # over /etc/resolv.conf and silently breaks Privoxy's own resolution
+    # ("404 - No such Domain" on every proxied request) while dnsmasq still
+    # answers explicit queries - the proxy healthcheck fails and the
+    # supervisor restarts all services in a loop. Disable it by default;
+    # NETBIRD_ACCEPT_DNS=true is the explicit opt-in for mesh DNS routes
+    # configured in the NetBird management.
+    if [ "${NETBIRD_ACCEPT_DNS:-false}" != "true" ]; then
+        case "$up_flags" in
+            *--disable-dns*) ;; # already requested via NETBIRD_FLAGS
+            *) up_flags="$up_flags --disable-dns" ;;
+        esac
+    fi
+
     printf '%s\n' "$up_flags"
 }
 
