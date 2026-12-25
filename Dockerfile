@@ -64,21 +64,23 @@ RUN apk add --no-cache curl tar \
 FROM alpine:3.25 AS netbird-dl
 
 ARG TARGETARCH
-ARG NETBIRD_VERSION=0.85.1
-ARG NETBIRD_SHA256_AMD64=968da59cf5b510f9a87f571d5e74ec191d1df768476dd256429fdbf99a62df0c
-ARG NETBIRD_SHA256_ARM64=5596f95dad42fbfe95520f467620a3a34fe32656f8b4b79b79fe2be6fb015866
+ARG NETBIRD_VERSION=0.86.0
+ARG NETBIRD_SHA256_AMD64=16cfa7c0c96c376abb4cc797ce9975ee0699320709b5e2244ab08203fcf93332
+ARG NETBIRD_SHA256_ARM64=2b441827708e7714050695b5c1050a8e26eb15793933e9e9d9fc93335aba3a76
 # ARM32 (linux/arm/v7): NetBird does not publish an "arm" asset for the main
 # binary; the linux_armv6 asset (GOARM=6, fingerprint below) is used instead -
 # a GOARM=6 binary runs natively on any armv7 CPU (Raspberry Pi 2/3/4 on a
 # 32-bit OS, etc.). NB_ASSET_ARCH handles the arch mapping.
-# NetBird 0.85.1 note: the client invocation stays compatible - `netbird up
+# NetBird 0.86.0 note: the client invocation stays compatible - `netbird up
 # --foreground-mode` still exists and `up` still honors NB_SETUP_KEY /
-# NB_MANAGEMENT_URL (re-verified at the v0.85.1 tag: client/cmd/up.go still
+# NB_MANAGEMENT_URL (re-verified at the v0.86.0 tag: client/cmd/up.go still
 # registers the foreground-mode / -F flag, client/cmd/root.go
-# PersistentPreRunE still calls SetFlagsFromEnvVars). 0.85.1 also ships the
-# opt-in ML-KEM post-quantum key exchange (`netbird up --enable-pq-mlkem`,
-# replacing the deprecated Rosenpass flags), off by default.
-ARG NETBIRD_SHA256_ARM=642650aa77a4c7571e55d5f13636cb0859771db810d4ffab55a0ea6d51732fe9
+# PersistentPreRunE still calls SetFlagsFromEnvVars). The opt-in ML-KEM
+# post-quantum key exchange (`netbird up --enable-pq-mlkem`, registered in
+# client/cmd/pqkem.go) as well as `--disable-dns` and
+# `--disable-client-routes` (both registered in client/cmd/system.go) are
+# still present at that tag.
+ARG NETBIRD_SHA256_ARM=9e86a5a1c27576be8ed0d5aaf7bd993d2395eba23cc948352c65ff6024515c37
 
 RUN apk add --no-cache curl tar \
  && ARCH="${TARGETARCH:-amd64}" \
@@ -123,6 +125,8 @@ ENV ENABLE_TAILSCALE=false \
     ENABLE_NETBIRD=false \
     NETBIRD_MANAGEMENT_URL="" \
     NETBIRD_FLAGS="" \
+    NETBIRD_ACCEPT_DNS=false \
+    NETBIRD_ACCEPT_CLIENT_ROUTES=false \
     NETBIRD_DATA_DIR="/var/lib/netbird" \
     VPN_TYPE="openvpn" \
     OPENVPN_ENABLED="true" \

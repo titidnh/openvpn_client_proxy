@@ -270,6 +270,13 @@ services:
       # Self-hosted NetBird only (cloud default: https://api.netbird.io:443):
       # NETBIRD_MANAGEMENT_URL: "https://netbird.example.com:443"
       # NETBIRD_FLAGS: ""                 # Extra flags for "netbird up"
+      # DNS: dnsmasq stays the single resolver (the image appends
+      # --disable-dns by default). Mesh DNS routes only:
+      # NETBIRD_ACCEPT_DNS: "true"
+      # Routing: the image appends --disable-client-routes by default so a
+      # mesh routing peer cannot hijack the VPN tunnel default route.
+      # Mesh network routes only:
+      # NETBIRD_ACCEPT_CLIENT_ROUTES: "true"
       # NETBIRD_DATA_DIR: "/var/lib/netbird"
       # Post-quantum ML-KEM exchange (experimental, both peers >= 0.85.0):
       # NETBIRD_PQ_MLKEM: "true"        # appends --enable-pq-mlkem

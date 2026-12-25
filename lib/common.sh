@@ -196,6 +196,8 @@ validate_environment() {
     validate_boolean "TAILSCALE_NO_LOGS_NO_SUPPORT" "${TAILSCALE_NO_LOGS_NO_SUPPORT:-true}" || validation_failed=1
     validate_boolean "NETBIRD_PQ_MLKEM" "${NETBIRD_PQ_MLKEM:-false}" || validation_failed=1
     validate_boolean "NETBIRD_PQ_MLKEM_STRICT" "${NETBIRD_PQ_MLKEM_STRICT:-false}" || validation_failed=1
+    validate_boolean "NETBIRD_ACCEPT_DNS" "${NETBIRD_ACCEPT_DNS:-false}" || validation_failed=1
+    validate_boolean "NETBIRD_ACCEPT_CLIENT_ROUTES" "${NETBIRD_ACCEPT_CLIENT_ROUTES:-false}" || validation_failed=1
     validate_boolean "ENABLE_DNS_RECURSIVE" "${ENABLE_DNS_RECURSIVE:-false}" || validation_failed=1
     validate_boolean "ALLOW_EXTERNAL_RECURSIVE_ACCESS" "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:-false}" || validation_failed=1
 
@@ -1006,6 +1008,8 @@ init_environment() {
     : "${NETBIRD_DATA_DIR:=/var/lib/netbird}"
     : "${NETBIRD_PQ_MLKEM:=false}"
     : "${NETBIRD_PQ_MLKEM_STRICT:=false}"
+    : "${NETBIRD_ACCEPT_DNS:=false}"
+    : "${NETBIRD_ACCEPT_CLIENT_ROUTES:=false}"
     
     # Metrics
     : "${ENABLE_METRICS:=false}"

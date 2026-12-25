@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`NETBIRD_ACCEPT_DNS` (default `false`): explicit opt-in for NetBird DNS management.** By default the image now appends `--disable-dns` to `netbird up` so dnsmasq stays the single resolver of the container (DNS leak protection, blocklist, kill switch). Set `NETBIRD_ACCEPT_DNS=true` only when mesh DNS routes are configured in the NetBird management: NetBird then manages `/etc/resolv.conf` and overrides the local resolver by design. An explicit `--disable-dns` in `NETBIRD_FLAGS` is still honored and never duplicated.
+- **`NETBIRD_ACCEPT_CLIENT_ROUTES` (default `false`): explicit opt-in for NetBird client routes.** By default the image also appends `--disable-client-routes` to `netbird up`: network routes received from mesh routing peers (e.g. a `0.0.0.0/0` exit node) would hijack the container default route away from the VPN tunnel, break the kill switch and fail the healthcheck (`routing is not active on tunnel interface`). Set `NETBIRD_ACCEPT_CLIENT_ROUTES=true` only when this container must consume mesh network routes. Same no-duplication rule as above.
+
+### Fixed
+- **NetBird DNS takeover silently broke the proxy (every request → `404 - No such Domain`)**: once connected, NetBird's DNS management rewrites `/etc/resolv.conf`; Privoxy resolves through it and then failed every lookup while explicit queries against dnsmasq kept answering, so the proxy healthcheck failed and the supervisor restarted all services in a loop (container `unhealthy`). The default `--disable-dns` above fixes this out of the box. (Diagnosed live on NetBird 0.85.1; `--disable-dns` verified still registered at the v0.86.0 tag, client/cmd/system.go.)
+
+### Changed
+- **NetBird 0.85.1 → 0.86.0** (pinned binary, SHA256 updated for amd64 / arm64 / armv6). Compatibility re-verified at the v0.86.0 tag: `--foreground-mode` (client/cmd/up.go), `SetFlagsFromEnvVars` / `NB_SETUP_KEY` / `NB_MANAGEMENT_URL` (client/cmd/root.go), `--enable-pq-mlkem` (client/cmd/pqkem.go) and `--disable-dns` and `--disable-client-routes` (client/cmd/system.go) are all still registered. go.mod at v0.86.0: grpc v1.85.0, x/net v0.60.0, pion/dtls v3 v3.0.9 (the v2 dependency stays gone). Tailscale stays at 1.106.6 (still the latest stable on 2026-12-25). Release notes v0.86.0 also document foreground-mode hardening for containers (residual-state recovery: stale `resolv.conf` takeover, firewall rules, routing).
+
+### Removed
+- **`.trivyignore`: `CVE-2026-129515` (unbound)** — the fix (1.26.3-r0) reached the Alpine 3.25 CDN on 2026-12-09, so a rebuild picks it up; the dated entry is dropped. The remaining NetBird entries stay for now (pion/dtls v3 still 3.0.9, x/net still 0.60.0, klauspost/compress still 1.18.7 at the v0.86.0 tag).
+
 ## [3.3.0] - 2026-12-15
 
 ### Added

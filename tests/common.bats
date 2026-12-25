@@ -94,6 +94,8 @@ setup() {
     [ -z "${NETBIRD_MANAGEMENT_URL:-}" ]
     [ -z "${NETBIRD_FLAGS:-}" ]
     [ "${NETBIRD_DATA_DIR:-}" = "/var/lib/netbird" ]
+    [ "${NETBIRD_ACCEPT_DNS:-}" = "false" ]
+    [ "${NETBIRD_ACCEPT_CLIENT_ROUTES:-}" = "false" ]
     [ "${SERVICE_PIDS[netbird]:-0}" = "0" ]
 }
 
@@ -138,6 +140,8 @@ setup() {
     [ "${TAILSCALE_NO_LOGS_NO_SUPPORT:-}" = "true" ]
     [ "${NETBIRD_PQ_MLKEM:-}" = "false" ]
     [ "${NETBIRD_PQ_MLKEM_STRICT:-}" = "false" ]
+    [ "${NETBIRD_ACCEPT_DNS:-}" = "false" ]
+    [ "${NETBIRD_ACCEPT_CLIENT_ROUTES:-}" = "false" ]
 }
 
 # Test: the new mesh booleans are validated like the other feature flags
@@ -159,5 +163,61 @@ setup() {
 
     run validate_environment
     [ "$status" -ne 0 ]
+
+    init_environment
+    NETBIRD_ACCEPT_DNS="invalid"
+
+    run validate_environment
+    [ "$status" -ne 0 ]
+
+    init_environment
+    NETBIRD_ACCEPT_CLIENT_ROUTES="invalid"
+
+    run validate_environment
+    [ "$status" -ne 0 ]
+}
+# Test: build_netbird_up_flags keeps dnsmasq the only resolver by default
+@test "build_netbird_up_flags appends --disable-dns unless NETBIRD_ACCEPT_DNS=true" {
+    # The function lives in scripts/start.sh; extract it without running the
+    # entry point (sourcing start.sh would start the supervisor).
+    eval "$(sed -n '/^build_netbird_up_flags()/,/^}/p' "$(dirname "$BATS_TEST_FILENAME")/../scripts/start.sh")"
+
+    NETBIRD_FLAGS=""
+    run build_netbird_up_flags
+    [ "$status" -eq 0 ]
+    printf '%s\n' "$output" | grep -q -- '--disable-dns'
+
+    # Custom flags do not shadow the default
+    NETBIRD_FLAGS="--extra-dns-labels vpc1"
+    run build_netbird_up_flags
+    printf '%s\n' "$output" | grep -q -- '--disable-dns'
+
+    # No duplication when NETBIRD_FLAGS already carries the flag
+    NETBIRD_FLAGS="--disable-dns"
+    run build_netbird_up_flags
+    [ "$(printf '%s\n' "$output" | grep -o -- '--disable-dns' | wc -l)" -eq 1 ]
+
+    # Explicit opt-in: NetBird manages /etc/resolv.conf
+    NETBIRD_ACCEPT_DNS="true"
+    NETBIRD_FLAGS=""
+    run build_netbird_up_flags
+    ! printf '%s\n' "$output" | grep -q -- '--disable-dns'
+
+    # Client routes follow the same policy
+    NETBIRD_ACCEPT_DNS="false"
+    NETBIRD_ACCEPT_CLIENT_ROUTES="false"
+    NETBIRD_FLAGS=""
+    run build_netbird_up_flags
+    printf '%s\n' "$output" | grep -q -- '--disable-client-routes'
+
+    NETBIRD_ACCEPT_CLIENT_ROUTES="true"
+    run build_netbird_up_flags
+    ! printf '%s\n' "$output" | grep -q -- '--disable-client-routes'
+
+    # No duplication when NETBIRD_FLAGS already carries the flag
+    NETBIRD_ACCEPT_CLIENT_ROUTES="false"
+    NETBIRD_FLAGS="--disable-client-routes"
+    run build_netbird_up_flags
+    [ "$(printf '%s\n' "$output" | grep -o -- '--disable-client-routes' | wc -l)" -eq 1 ]
 }
 

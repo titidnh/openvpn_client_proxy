@@ -2,28 +2,23 @@
 #
 # CVE-2099-0000  # pas de correctif amont, non exploitable (service non exposé), revoir 2027-01
 
-# NetBird 0.85.1 (binaire Go épinglé, re-pin 2026-12-14) : go.mod identique entre les tags
-# v0.85.0 et v0.85.1 (grpc v1.85.0, x/net v0.60.0, toujours plus de pion/dtls v2 - les
-# entrées CVE-2026-84304/-84445, GHSA-hrxh-6v49-42gf et CVE-2026-78669 restent effacées,
-# retirées de cette liste le 2026-12-12). Restent deux chantiers amont (vérifiés aux tags
-# v0.85.0/v0.85.1) : pion/dtls v3 toujours v3.0.9 (correctif 3.1.13/3.1.14 non embarqué) et
-# x/net v0.60.0 < 0.62.0 pour CVE-2026-78661. À retirer au re-pinage du prochain release
-# netbird puis re-scanner. Revoir 2027-01.
+# NetBird 0.86.0 (binaire Go épinglé, re-pin 2026-12-25) : go.mod du tag
+# v0.86.0 = grpc v1.85.0 (correctifs CVE-2026-84304/-84445 et
+# GHSA-hrxh-6v49-42gf embarqués, entrées retirées depuis le 2026-12-12),
+# x/net v0.60.0, plus de pion/dtls v2. Restent deux chantiers amont (vérifié
+# au tag v0.86.0 le 2026-12-25) : pion/dtls v3 toujours v3.0.9 (correctif
+# 3.1.13/3.1.14 non embarqué) et x/net v0.60.0 < 0.62.0 pour CVE-2026-78661.
+# À retirer au re-pinage du prochain release netbird puis re-scanner.
+# Revoir 2027-01.
 CVE-2026-135388
 CVE-2026-135389
 CVE-2026-135390
 CVE-2026-135392
 CVE-2026-78661
 
-# NetBird 0.85.1 : klauspost/compress v1.18.7 (indirect) - CVE-2026-116591 (DoS via
-# entree zstd malicieuse, correctif 1.20.2) : aucune release netbird n'embarque le
-# correctif (verifie aux tags v0.85.0/v0.85.1 ET sur netbird main le 2026-12-12 :
-# toujours v1.18.7). A retirer au re-pinage du prochain release netbird puis re-scanner.
-# Revoir 2027-01.
+# NetBird 0.86.0 : klauspost/compress v1.18.7 (indirect) - CVE-2026-116591
+# (DoS via entrée zstd malicieuse, correctif 1.20.2) : aucune release netbird
+# n'embarque le correctif (vérifié au tag v0.86.0 le 2026-12-25 : toujours
+# v1.18.7). À retirer au re-pinage du prochain release netbird puis
+# re-scanner. Revoir 2027-01.
 CVE-2026-116591
-
-# Alpine 3.25 : unbound 1.26.2-r0 - CVE-2026-129515 (crash du resolveur via reponse DNS
-# malicieuse, correctif 1.26.3-r0 annonce en 3.25-main). Au build du 2026-12-12 le CDN
-# servait encore 1.26.2-r0 : entree datee pour garder la CI verte, retirer des qu'un
-# rebuild ramasse 1.26.3-r0 (l'entree devient inerte). Revoir 2027-01.
-CVE-2026-129515

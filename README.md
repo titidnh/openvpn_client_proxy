@@ -352,6 +352,8 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `NETBIRD_SETUP_KEY` | *(empty)* | NetBird setup key for unattended peer registration. Passed to the client via its environment (`NB_SETUP_KEY`) — never on the command line. |
 | `NETBIRD_MANAGEMENT_URL` | *(empty)* | Management URL for **self-hosted** NetBird (e.g. `https://netbird.example.com:443`). Empty = NetBird cloud (`https://api.netbird.io:443`). |
 | `NETBIRD_FLAGS` | *(empty)* | Extra flags appended verbatim to `netbird up` (e.g. `--extra-dns-labels vpc1`). |
+| `NETBIRD_ACCEPT_DNS` | `false` | By default the image appends `--disable-dns` so dnsmasq stays the single resolver (DNS leak protection, blocklist, kill switch). Set `true` only for mesh DNS routes configured in the NetBird management — NetBird then manages `/etc/resolv.conf` and overrides the local resolver by design. |
+| `NETBIRD_ACCEPT_CLIENT_ROUTES` | `false` | By default the image appends `--disable-client-routes` so mesh network routes (e.g. a `0.0.0.0/0` exit node from a routing peer) cannot hijack the VPN tunnel default route. Set `true` only when this container must consume mesh network routes. |
 | `NETBIRD_PQ_MLKEM` | `false` | Set to `true` to pass `--enable-pq-mlkem` to `netbird up`: experimental ML-KEM post-quantum key exchange (see [Post-quantum tunnel encryption (opt-in)](#post-quantum-tunnel-encryption-opt-in)). |
 | `NETBIRD_PQ_MLKEM_STRICT` | `false` | Set to `true` to additionally pass `--pq-mlkem-strict` (no traffic to a peer until the post-quantum key is established). Requires `NETBIRD_PQ_MLKEM=true`; ignored with a WARN otherwise. |
 | `NETBIRD_DATA_DIR` | `/var/lib/netbird` | NetBird state directory — mount it as a volume to persist the peer identity between container recreations. |
@@ -1311,10 +1313,10 @@ Since the pinned **Tailscale 1.106.6**, device-to-device tunnels get post-quantu
    # NETBIRD_MANAGEMENT_URL="https://netbird.example.com:443"
    ```
 3. **Start the container** (see [Basic NetBird usage](#basic-netbird-usage)). The supervisor runs `netbird up --foreground-mode` once the VPN tunnel is healthy; the setup key is passed through the daemon's `NB_SETUP_KEY` environment variable only (never on a command line, nothing sensitive in `ps`).
-4. **Verify the connection** from the host:
+4. **Verify the connection** from the host (the client runs in foreground mode, so there is no local daemon socket: `netbird status` / `netbird up` invoked through `docker exec` cannot talk to it — check the dashboard and the logs instead):
    ```sh
-   docker exec vpn_proxy netbird status
-   # → lists the peers and their connection state
+   docker logs vpn_proxy 2>&1 | grep start_netbird
+   # → {"component":"start_netbird","msg":"starting netbird in foreground mode"}
    ```
    The container must appear in the NetBird dashboard (*Peers*) with its NetBird IP. The JSON logs show `{"component":"start_netbird","msg":"Starting NetBird"}`; the daemon log is `/var/log/netbird.log`. Then test the mesh (forwarded through the VPN tunnel by the kill switch):
    ```sh
@@ -1324,6 +1326,8 @@ Since the pinned **Tailscale 1.106.6**, device-to-device tunnels get post-quantu
    - Setup key rejected or expired → check `/var/log/netbird.log`, generate a new key in the dashboard, update `NETBIRD_SETUP_KEY`, recreate the container.
    - `no setup key and no persisted state - skipping 'netbird up'` (WARN) → set `NETBIRD_SETUP_KEY`, or mount `/var/lib/netbird` so the persisted identity is reused without a key.
    - Self-hosted: `NETBIRD_MANAGEMENT_URL` must point at your management server; the cloud default is `https://api.netbird.io:443`.
+   - Healthcheck fails with `routing is not active on tunnel interface` while the tunnel is up → the container received a mesh network route (e.g. a routing peer's `0.0.0.0/0`). The image passes `--disable-client-routes` by default; check the route's distribution groups in the NetBird management, or opt in with `NETBIRD_ACCEPT_CLIENT_ROUTES=true` only if the container must route through the mesh.
+   - Privoxy answers `404 - No such Domain` on every request / the container stays `unhealthy` → NetBird's DNS management took over `/etc/resolv.conf`. The image passes `--disable-dns` by default; if you opted in with `NETBIRD_ACCEPT_DNS=true` without mesh DNS routes being configured, set it back to `false` and recreate the container.
 
 ### Basic NetBird usage
 
@@ -1348,6 +1352,8 @@ Notes:
 - The peer name registered in NetBird comes from the **container hostname** — set `hostname:` in docker-compose (or `--hostname` with `docker run`) to name the peer.
 - `SYS_ADMIN` and `SYS_RESOURCE` are recommended by NetBird in addition to `NET_ADMIN` (eBPF / raw sockets).
 - For **self-hosted** NetBird, set `NETBIRD_MANAGEMENT_URL` (e.g. `https://netbird.example.com:443`). Empty = NetBird cloud (`https://api.netbird.io:443`).
+- By default the image passes `--disable-dns` to `netbird up`: dnsmasq remains the only resolver (DNS leak protection, blocklist, kill switch). `NETBIRD_ACCEPT_DNS=true` is the explicit opt-in for mesh DNS routes.
+- By default the image also passes `--disable-client-routes`: mesh network routes never override the VPN tunnel default route. `NETBIRD_ACCEPT_CLIENT_ROUTES=true` is the explicit opt-in for mesh network routes.
 
 ### Docker Compose
 
