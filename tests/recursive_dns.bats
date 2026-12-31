@@ -336,8 +336,7 @@ mock_start_environment() {
     ENABLE_DNS_RECURSIVE="false"
     mock_start_environment
 
-    run start_unbound_recursive
-    [ "$status" -eq 0 ]
+    start_unbound_recursive
     [ "${SERVICE_PIDS[unbound_recursive]:-0}" = "0" ]
     [ ! -f "$UNBOUND_RECURSIVE_CONF" ]
 }
@@ -356,8 +355,7 @@ mock_start_environment() {
     start_unbound_recursive
 
     # is_process_running (real) says alive -> no restart, same pid kept
-    run restart_unbound_recursive_if_needed
-    [ "$status" -eq 0 ]
+    restart_unbound_recursive_if_needed
     is_process_running "${SERVICE_PIDS[unbound_recursive]}"
 }
 

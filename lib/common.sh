@@ -81,10 +81,10 @@ validate_number() {
     local var_name="$1"
     local var_value="$2"
     
-    if [[ ! "$var_value" =~ ^[0-9]+$ ]]; then
+    if [[ ! "$var_value" =~ ^(0|[1-9][0-9]*)$ ]]; then
         log_json WARN "validate_environment" \
-            "Invalid ${var_name}: must be a number, got '${var_value}'" \
-            "expected=number" "actual=${var_value}"
+            "Invalid ${var_name}: must be a decimal number without leading zeroes, got '${var_value}'" \
+            "expected=decimal number" "actual=${var_value}"
         return 1
     fi
     return 0
@@ -139,7 +139,8 @@ validate_port() {
     local var_name="$1"
     local var_value="$2"
     
-    if [[ "$var_value" =~ ^[0-9]+$ ]] && [ "$var_value" -ge 1 ] && [ "$var_value" -le 65535 ]; then
+    if [[ "$var_value" =~ ^(0|[1-9][0-9]*)$ ]] &&
+       [ "$var_value" -ge 1 ] && [ "$var_value" -le 65535 ]; then
         return 0
     fi
     
@@ -149,16 +150,56 @@ validate_port() {
     return 1
 }
 
+# Validates a value against an explicit set of supported values.
+# Usage: validate_choice VAR_NAME VAR_VALUE CHOICE...
+validate_choice() {
+    local var_name="$1"
+    local var_value="$2"
+    shift 2
+    local choice
+
+    for choice in "$@"; do
+        [ "$var_value" = "$choice" ] && return 0
+    done
+
+    log_json WARN "validate_environment" \
+        "Invalid ${var_name}: unsupported value '${var_value}'" \
+        "expected=$(IFS=,; echo "$*")" "actual=${var_value}"
+    return 1
+}
+
 # Validates all the critical environment variables
 # Usage: validate_environment
 validate_environment() {
     local validation_failed=0
+    local bool_var
+
+    # Every boolean consumed by the runtime must be validated. Keep the
+    # canonical true/false values documented, while accepting the legacy
+    # spellings supported by validate_boolean.
+    for bool_var in \
+        ENABLE_DOT DNS_BYPASS_VPN DNS_FROM_VPN ENABLE_DNS_BLOCKLIST \
+        ENABLE_DNSSEC ENABLE_TAILSCALE ENABLE_NETBIRD \
+        TAILSCALE_ACCEPT_ROUTES TAILSCALE_ADVERTISE_EXIT_NODE \
+        TAILSCALE_NO_LOGS_NO_SUPPORT NETBIRD_PQ_MLKEM \
+        NETBIRD_PQ_MLKEM_STRICT NETBIRD_ACCEPT_DNS \
+        NETBIRD_ACCEPT_CLIENT_ROUTES ENABLE_DNS_RECURSIVE \
+        ALLOW_EXTERNAL_RECURSIVE_ACCESS ENABLE_METRICS DROP_CAPS \
+        OPENVPN_DROP_PRIVILEGES ALLOW_EXTERNAL_PROXY_ACCESS \
+        ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY PROXY_ALLOW_PRIVATE_NETWORKS \
+        COLLECT_REAL_IP OPENVPN_ENABLED WIREGUARD_ENABLED; do
+        validate_boolean "$bool_var" "${!bool_var:-false}" || validation_failed=1
+    done
+
+    validate_choice "VPN_TYPE" "${VPN_TYPE_SELECTED:-${VPN_TYPE:-openvpn}}" \
+        openvpn wireguard || validation_failed=1
 
     # Validate the ports
     validate_number "PROXY_PORT" "${PROXY_PORT:-3128}" || validation_failed=1
     validate_port "PROXY_PORT" "${PROXY_PORT:-3128}" || validation_failed=1
     # PROXY_PORT+1 is used as the internal Privoxy port when auth is active.
-    if [[ "${PROXY_PORT:-3128}" =~ ^[0-9]+$ ]] && [ "${PROXY_PORT:-3128}" -ge 65535 ]; then
+    if [[ "${PROXY_PORT:-3128}" =~ ^(0|[1-9][0-9]*)$ ]] &&
+       [ "${PROXY_PORT:-3128}" -ge 65535 ]; then
         log_json WARN "validate_environment" \
             "Invalid PROXY_PORT: must be <= 65534 (PROXY_PORT+1 is used internally)"
         validation_failed=1
@@ -170,11 +211,18 @@ validate_environment() {
     for num_var in VPN_REMOTE_REFRESH_INTERVAL SKIP_HEALTHCHECK_FIRST_MINUTES \
                    DOT_IP_REFRESH_INTERVAL DNS_BLOCKLIST_REFRESH_INTERVAL \
                    DNS_BLOCKLIST_MIN_AGE METRICS_PORT \
-                   HEALTHCHECK_INTERVAL; do
+                   HEALTHCHECK_INTERVAL RECURSIVE_DNS_VERBOSITY; do
         if [ -n "${!num_var:-}" ]; then
             validate_number "$num_var" "${!num_var}" || validation_failed=1
         fi
     done
+    if [[ "${RECURSIVE_DNS_VERBOSITY:-1}" =~ ^[0-9]+$ ]] &&
+       [ "${RECURSIVE_DNS_VERBOSITY:-1}" -gt 5 ]; then
+        log_json WARN "validate_environment" \
+            "Invalid RECURSIVE_DNS_VERBOSITY: must be between 0 and 5" \
+            "actual=${RECURSIVE_DNS_VERBOSITY:-1}"
+        validation_failed=1
+    fi
 
     # Validate the DNS servers
     if [ -n "${DNS_SERVER_1:-}" ]; then
@@ -185,58 +233,19 @@ validate_environment() {
         validate_ip "DNS_SERVER_2" "$DNS_SERVER_2" || validation_failed=1
     fi
 
-    # Validate the booleans
-    validate_boolean "ENABLE_DOT" "${ENABLE_DOT:-false}" || validation_failed=1
-    validate_boolean "DNS_BYPASS_VPN" "${DNS_BYPASS_VPN:-false}" || validation_failed=1
-    validate_boolean "DNS_FROM_VPN" "${DNS_FROM_VPN:-false}" || validation_failed=1
-    validate_boolean "ENABLE_DNS_BLOCKLIST" "${ENABLE_DNS_BLOCKLIST:-false}" || validation_failed=1
-    validate_boolean "ENABLE_DNSSEC" "${ENABLE_DNSSEC:-false}" || validation_failed=1
-    validate_boolean "ENABLE_TAILSCALE" "${ENABLE_TAILSCALE:-false}" || validation_failed=1
-    validate_boolean "ENABLE_NETBIRD" "${ENABLE_NETBIRD:-false}" || validation_failed=1
-    validate_boolean "TAILSCALE_NO_LOGS_NO_SUPPORT" "${TAILSCALE_NO_LOGS_NO_SUPPORT:-true}" || validation_failed=1
-    validate_boolean "NETBIRD_PQ_MLKEM" "${NETBIRD_PQ_MLKEM:-false}" || validation_failed=1
-    validate_boolean "NETBIRD_PQ_MLKEM_STRICT" "${NETBIRD_PQ_MLKEM_STRICT:-false}" || validation_failed=1
-    validate_boolean "NETBIRD_ACCEPT_DNS" "${NETBIRD_ACCEPT_DNS:-false}" || validation_failed=1
-    validate_boolean "NETBIRD_ACCEPT_CLIENT_ROUTES" "${NETBIRD_ACCEPT_CLIENT_ROUTES:-false}" || validation_failed=1
-    validate_boolean "ENABLE_DNS_RECURSIVE" "${ENABLE_DNS_RECURSIVE:-false}" || validation_failed=1
-    validate_boolean "ALLOW_EXTERNAL_RECURSIVE_ACCESS" "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:-false}" || validation_failed=1
-
-    # Recursive DNS resolver (opt-in second unbound instance): valid port,
-    # no collision with the other listeners of the container. The instance
-    # binds 0.0.0.0: a shared port would break BOTH services at bind time.
+    # Recursive DNS resolver (opt-in second unbound instance): validate its
+    # port even before checking all listener collisions below.
     if [ "${ENABLE_DNS_RECURSIVE:-false}" = "true" ]; then
         local recursive_port="${RECURSIVE_DNS_PORT:-$DEFAULT_RECURSIVE_DNS_PORT}"
         validate_number "RECURSIVE_DNS_PORT" "$recursive_port" || validation_failed=1
         validate_port "RECURSIVE_DNS_PORT" "$recursive_port" || validation_failed=1
 
-        case "$recursive_port" in
-            53)
-                log_json ERROR "validate_environment" \
-                    "RECURSIVE_DNS_PORT 53 conflicts with dnsmasq (the container resolver)"
-                validation_failed=1
-                ;;
-            5053)
-                log_json ERROR "validate_environment" \
-                    "RECURSIVE_DNS_PORT 5053 conflicts with the local DoT unbound instance"
-                validation_failed=1
-                ;;
-        esac
-
-        if [[ "$recursive_port" = "${PROXY_PORT:-3128}" ]] ||
-           [[ "$recursive_port" = "$(( ${PROXY_PORT:-3128} + 1 ))" ]]; then
-            log_json ERROR "validate_environment" \
-                "RECURSIVE_DNS_PORT ${recursive_port} conflicts with the proxy port (PROXY_PORT / PROXY_PORT+1)"
-            validation_failed=1
-        fi
-
-        if [ "${ENABLE_METRICS:-false}" = "true" ] &&
-           [[ "$recursive_port" = "${METRICS_PORT:-9100}" ]]; then
-            log_json ERROR "validate_environment" \
-                "RECURSIVE_DNS_PORT ${recursive_port} conflicts with METRICS_PORT"
-            validation_failed=1
-        fi
-
         if [ "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:-false}" = "true" ]; then
+            if [ -z "${RECURSIVE_DNS_ALLOWED_NETS:-}" ]; then
+                log_json ERROR "validate_environment" \
+                    "ALLOW_EXTERNAL_RECURSIVE_ACCESS=true requires RECURSIVE_DNS_ALLOWED_NETS"
+                validation_failed=1
+            fi
             log_json WARN "validate_environment" \
                 "recursive resolver reachable from the network (explicit opt-in) - restrict to a trusted LAN: the unbound ACL limits clients to RECURSIVE_DNS_ALLOWED_NETS, an Internet-exposed port stays refused"
         fi
@@ -251,6 +260,86 @@ validate_environment() {
             log_json WARN "validate_environment" \
                 "METRICS_BIND=0.0.0.0 exposes the metrics endpoint to the network - restrict to trusted LAN"
         fi
+    fi
+
+    # Every local listener is registered below, including the two fixed
+    # internal DNS ports. This catches collisions before a daemon fails later
+    # with a bind error.
+    local -a listener_names=(dnsmasq unbound-dot)
+    local -a listener_ports=(53 5053)
+    if [[ "${PROXY_PORT:-3128}" =~ ^(0|[1-9][0-9]*)$ ]]; then
+        listener_names+=("PROXY_PORT")
+        listener_ports+=("${PROXY_PORT:-3128}")
+        if [ "${PROXY_PORT:-3128}" -le 65534 ] &&
+           [ -n "${PROXY_USER:-}" ] && [ -n "${PROXY_PASS:-}" ]; then
+            listener_names+=("Privoxy auth backend")
+            listener_ports+=("$((PROXY_PORT + 1))")
+        else
+            # Reserve the conventional backend even before credentials are
+            # configured, matching the documented port layout and historical
+            # recursive-resolver guard.
+            listener_names+=("PROXY_PORT+1 (reserved)")
+            listener_ports+=("$((PROXY_PORT + 1))")
+        fi
+    fi
+    if [ "${ENABLE_METRICS:-false}" = "true" ]; then
+        listener_names+=("METRICS_PORT")
+        listener_ports+=("${METRICS_PORT:-9100}")
+    fi
+    if [ "${ENABLE_DNS_RECURSIVE:-false}" = "true" ]; then
+        listener_names+=("RECURSIVE_DNS_PORT")
+        listener_ports+=("${RECURSIVE_DNS_PORT:-$DEFAULT_RECURSIVE_DNS_PORT}")
+    fi
+
+    local i j
+    for ((i = 0; i < ${#listener_ports[@]}; i++)); do
+        [[ "${listener_ports[i]}" =~ ^[0-9]+$ ]] || continue
+        for ((j = i + 1; j < ${#listener_ports[@]}; j++)); do
+            [[ "${listener_ports[j]}" =~ ^[0-9]+$ ]] || continue
+            if [ "${listener_ports[i]}" = "${listener_ports[j]}" ]; then
+                log_json ERROR "validate_environment" \
+                    "Port collision: ${listener_names[i]} and ${listener_names[j]} both use ${listener_ports[i]}"
+                validation_failed=1
+            fi
+        done
+    done
+
+    if [ -n "${PROXY_USER:-}" ] && [ -z "${PROXY_PASS:-}" ] ||
+       [ -z "${PROXY_USER:-}" ] && [ -n "${PROXY_PASS:-}" ]; then
+        log_json ERROR "validate_environment" \
+            "PROXY_USER and PROXY_PASS must be configured together"
+        validation_failed=1
+    fi
+    if [ -n "${PROXY_PASS:-}" ] &&
+       [[ ! "${PROXY_PASS}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+        log_json ERROR "validate_environment" \
+            "Invalid PROXY_PASS: tinyproxy BasicAuth accepts only [A-Za-z0-9._-]"
+        validation_failed=1
+    fi
+
+    if [ "${ENABLE_DOT:-false}" = "true" ] &&
+       [ -z "${DOT_DNS_SERVERS:-}" ]; then
+        log_json ERROR "validate_environment" \
+            "ENABLE_DOT=true requires DOT_DNS_SERVERS"
+        validation_failed=1
+    fi
+    if [ "${ENABLE_DNSSEC:-false}" = "true" ] &&
+       [ "${ENABLE_DOT:-false}" != "true" ]; then
+        log_json ERROR "validate_environment" \
+            "ENABLE_DNSSEC=true requires ENABLE_DOT=true"
+        validation_failed=1
+    fi
+    if [ "${ENABLE_DNS_BLOCKLIST:-false}" = "true" ] &&
+       [ -z "${DNS_BLOCKLIST_URLS:-}" ]; then
+        log_json ERROR "validate_environment" \
+            "ENABLE_DNS_BLOCKLIST=true requires DNS_BLOCKLIST_URLS"
+        validation_failed=1
+    fi
+    if [ "${NETBIRD_PQ_MLKEM_STRICT:-false}" = "true" ] &&
+       [ "${NETBIRD_PQ_MLKEM:-false}" != "true" ]; then
+        log_json ERROR "validate_environment" \
+            "NETBIRD_PQ_MLKEM_STRICT=true requires NETBIRD_PQ_MLKEM=true"
+        validation_failed=1
     fi
 
     # Two simultaneous mesh VPNs is unusual (routing conflicts
@@ -281,6 +370,175 @@ validate_environment() {
 
     log_json INFO "validate_environment" \
         "All environment variables validated successfully"
+    return 0
+}
+
+# Validates a mounted file and emits a stable, actionable startup error.
+# Usage: validate_mounted_file VAR_NAME FILE_PATH
+validate_mounted_file() {
+    local var_name="$1"
+    local file="$2"
+
+    if [ -z "$file" ] || [ ! -f "$file" ]; then
+        log_json ERROR "validate_startup" \
+            "${var_name} file is missing" \
+            "path=${file}" "hint=mount the file into the container read-only"
+        return 1
+    fi
+    if [ ! -r "$file" ]; then
+        log_json ERROR "validate_startup" \
+            "${var_name} file is not readable" \
+            "path=${file}"
+        return 1
+    fi
+    if [ ! -s "$file" ]; then
+        log_json ERROR "validate_startup" \
+            "${var_name} file is empty" \
+            "path=${file}"
+        return 1
+    fi
+    return 0
+}
+
+# Validates file references from an OpenVPN profile. Inline blocks and
+# inline-valued directives are intentionally skipped.
+# Usage: validate_openvpn_profile CONFIG_FILE
+validate_openvpn_profile() {
+    local conf="$1"
+    local failed=0 directive referenced_path
+    local conf_dir
+    conf_dir=$(dirname "$conf")
+
+    while IFS=$'\t' read -r directive referenced_path; do
+        if [ -z "$referenced_path" ] ||
+           [ "$referenced_path" = "inline" ] ||
+           [ "$referenced_path" = "[inline]" ]; then
+            continue
+        fi
+        case "$referenced_path" in
+            /*) ;;
+            *) referenced_path="${conf_dir}/${referenced_path}" ;;
+        esac
+        validate_mounted_file "OpenVPN ${directive}" "$referenced_path" || failed=1
+    done < <(awk '
+        BEGIN { file_directive="^(ca|cert|key|dh|pkcs12|tls-auth|tls-crypt|tls-crypt-v2|secret|crl-verify|auth-user-pass|http-proxy-user-pass|extra-certs)$" }
+        /^[[:space:]]*#/ { next }
+        /^[[:space:]]*</ { next }
+        {
+            line=$0
+            sub(/^[[:space:]]+/, "", line)
+            directive=line
+            sub(/[[:space:]].*$/, "", directive)
+            if (directive !~ file_directive) next
+            path=line
+            sub(/^[^[:space:]]+[[:space:]]+/, "", path)
+            sub(/[[:space:]]+#.*$/, "", path)
+            sub(/^[[:space:]]+/, "", path)
+            sub(/[[:space:]]+$/, "", path)
+            if (path ~ /^"/) {
+                quoted=substr(path, 2)
+                end=index(quoted, "\"")
+                if (end) path=substr(quoted, 1, end-1)
+            } else if (path ~ /^\047/) {
+                quoted=substr(path, 2)
+                end=index(quoted, "\047")
+                if (end) path=substr(quoted, 1, end-1)
+            } else {
+                sub(/[[:space:]].*$/, "", path)
+            }
+            print directive "\t" path
+        }
+    ' "$conf")
+
+    local missing_directive
+    missing_directive=$(awk '
+        BEGIN { d="^(ca|cert|key|dh|pkcs12|tls-auth|tls-crypt|tls-crypt-v2|secret|crl-verify|auth-user-pass|http-proxy-user-pass|extra-certs)$" }
+        /^[[:space:]]*#/ { next }
+        /^[[:space:]]*</ { next }
+        {
+            line=$0; sub(/^[[:space:]]+/, "", line)
+            option=line; sub(/[[:space:]].*$/, "", option)
+            if (option !~ d) next
+            path=line; sub(/^[^[:space:]]+[[:space:]]+/, "", path)
+            if (path == line || path == "") {
+                print option; exit
+            }
+        }
+    ' "$conf")
+    [ -z "$missing_directive" ] || failed=1
+
+    if ! awk '
+        /^[[:space:]]*#/ { next }
+        { sub(/^[[:space:]]+/, ""); if ($1 == "remote" && NF >= 2) found=1 }
+        END { exit !found }
+    ' "$conf"; then
+        log_json ERROR "validate_startup" \
+            "OpenVPN profile has no remote directive" \
+            "config=${conf}"
+        failed=1
+    fi
+
+    [ "$failed" -eq 0 ]
+}
+
+# Performs full preflight validation after secrets and defaults are loaded.
+# Usage: validate_startup
+validate_startup() {
+    local failed=0
+    validate_environment || failed=1
+
+    case "${VPN_TYPE_SELECTED:-}" in
+        openvpn)
+            validate_mounted_file "VPN_CONF (OpenVPN)" "${VPN_CONF:-}" || failed=1
+            if [ -f "${VPN_CONF:-}" ]; then
+                validate_openvpn_profile "$VPN_CONF" || failed=1
+            fi
+            ;;
+        wireguard)
+            validate_mounted_file "VPN_CONF (WireGuard)" "${VPN_CONF:-}" || failed=1
+            if [ -f "${VPN_CONF:-}" ]; then
+                local required
+                for required in Address PrivateKey Endpoint PublicKey; do
+                    if ! awk -F= -v key="$required" '
+                        { k=$1; gsub(/[[:space:]]/, "", k) }
+                        tolower(k) == tolower(key) {
+                            v=$0; sub(/^[^=]*=/, "", v)
+                            gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+                            if (length(v)) found=1
+                        }
+                        END { exit !found }
+                    ' "$VPN_CONF"; then
+                        log_json ERROR "validate_startup" \
+                            "WireGuard profile is missing a required value" \
+                            "key=${required}" "config=${VPN_CONF}"
+                        failed=1
+                    fi
+                done
+            fi
+            ;;
+        *)
+            log_json ERROR "validate_startup" \
+                "Invalid VPN mode - use openvpn or wireguard" \
+                "provided=${VPN_TYPE_SELECTED:-${VPN_TYPE:-}}"
+            failed=1
+            ;;
+    esac
+
+    if [ -n "${DOT_TLS_CERT_BUNDLE:-}" ]; then
+        validate_mounted_file "DOT_TLS_CERT_BUNDLE" "$DOT_TLS_CERT_BUNDLE" || failed=1
+    fi
+
+    check_proxy_exposure || failed=1
+
+    if [ "$failed" -ne 0 ]; then
+        log_json ERROR "validate_startup" \
+            "Startup validation failed - refusing to start"
+        return 1
+    fi
+
+    log_json INFO "validate_startup" \
+        "Startup validation completed successfully" \
+        "vpn_type=${VPN_TYPE_SELECTED}" "vpn_conf=${VPN_CONF}"
     return 0
 }
 
@@ -913,8 +1171,24 @@ load_secret() {
     local var="$1" file_var="${1}_FILE" file
     file="${!file_var:-}"
     [ -n "$file" ] || return 0
+    if [ -n "${!var:-}" ]; then
+        log_json WARN "load_secret" \
+            "${file_var} overrides the value from ${var}" \
+            "var=${var}" "file_var=${file_var}"
+    fi
+    if [ ! -f "$file" ]; then
+        log_json ERROR "load_secret" "secret file is missing" \
+            "var=${file_var}" "path=${file}"
+        return 1
+    fi
     if [ ! -r "$file" ]; then
-        log_json ERROR "load_secret" "secret file unreadable" "var=${file_var}"
+        log_json ERROR "load_secret" "secret file is unreadable" \
+            "var=${file_var}" "path=${file}"
+        return 1
+    fi
+    if [ ! -s "$file" ]; then
+        log_json ERROR "load_secret" "secret file is empty" \
+            "var=${file_var}" "path=${file}"
         return 1
     fi
     printf -v "$var" '%s' "$(<"$file")"
@@ -932,11 +1206,22 @@ init_environment() {
 
     # VPN configuration
     : "${VPN_TYPE:=openvpn}"
+    case "${VPN_TYPE,,}" in
+        openvpn|ovpn)
+            VPN_TYPE_SELECTED="openvpn"
+            ;;
+        wireguard|wg)
+            VPN_TYPE_SELECTED="wireguard"
+            ;;
+        *)
+            VPN_TYPE_SELECTED="${VPN_TYPE}"
+            ;;
+    esac
+    VPN_TYPE="$VPN_TYPE_SELECTED"
     : "${OPENVPN_ENABLED:=true}"
     : "${WIREGUARD_ENABLED:=false}"
     : "${VPN_PROTO:=$DEFAULT_VPN_PROTO}"
     : "${VPN_PORT:=$DEFAULT_VPN_PORT}"
-    : "${VPN_TYPE_SELECTED:=${VPN_TYPE}}"
     
     # Proxy configuration
     : "${PROXY_PORT:=$DEFAULT_PROXY_PORT}"
@@ -978,6 +1263,7 @@ init_environment() {
     : "${RECURSIVE_DNS_PORT:=$DEFAULT_RECURSIVE_DNS_PORT}"
     : "${RECURSIVE_DNS_ALLOWED_NETS:=$DEFAULT_RECURSIVE_DNS_ALLOWED_NETS}"
     : "${ALLOW_EXTERNAL_RECURSIVE_ACCESS:=false}"
+    : "${RECURSIVE_DNS_VERBOSITY:=1}"
     : "${RECURSIVE_ANCHOR_FILE:=/var/lib/unbound/root-recursive.key}"
     : "${UNBOUND_RECURSIVE_CONF:=/run/unbound/unbound-recursive.conf}"
 
@@ -990,6 +1276,7 @@ init_environment() {
     
     # Healthcheck
     : "${SKIP_HEALTHCHECK_FIRST_MINUTES:=2}"
+    : "${HEALTHCHECK_INTERVAL:=60}"
     
     # Tailscale
     : "${ENABLE_TAILSCALE:=false}"
@@ -1023,13 +1310,19 @@ init_environment() {
     
     # Security
     : "${DROP_CAPS:=false}"
+    : "${COLLECT_REAL_IP:=false}"
     : "${PROXY_RUN_USER:=webproxy}"
     : "${PROXY_ALLOW_PRIVATE_NETWORKS:=false}"
     : "${ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY:=false}"
     
     # Directories and file paths
     : "${VPN_DIR:=$DEFAULT_VPN_DIR}"
-    : "${VPN_CONF:=$DEFAULT_VPN_CONF}"
+    if [ -z "${VPN_CONF:-}" ]; then
+        case "$VPN_TYPE_SELECTED" in
+            wireguard) VPN_CONF="${VPN_DIR}/wg0.conf" ;;
+            *) VPN_CONF="${VPN_DIR}/vpn.conf" ;;
+        esac
+    fi
     : "${conf:=$VPN_CONF}"
     : "${VPN_PUSHED_DNS_FILE:=$DEFAULT_VPN_PUSHED_DNS_FILE}"
     : "${TAILSCALE_RUN_DIR:=/var/run/tailscale}"
@@ -1046,6 +1339,24 @@ init_environment() {
     : "${DNS_BLOCKLIST_COMPILED_DNSMASQ:=/tmp/dns_blocklist_dnsmasq.conf}"
     : "${DNS_BLOCKLIST_RAW_DIR:=/tmp/dns_blocklist_raw}"
     : "${DNS_BLOCKLIST_STATE_FILE:=/tmp/dns_blocklist_last_download}"
+
+    # The runtime compares canonical values. Normalize legacy boolean spellings
+    # once at the boundary, while leaving invalid values intact for validation.
+    for _v in \
+        ENABLE_DOT DNS_BYPASS_VPN DNS_FROM_VPN ENABLE_DNS_BLOCKLIST \
+        ENABLE_DNSSEC ENABLE_TAILSCALE ENABLE_NETBIRD TAILSCALE_ACCEPT_ROUTES \
+        TAILSCALE_ADVERTISE_EXIT_NODE TAILSCALE_NO_LOGS_NO_SUPPORT \
+        NETBIRD_PQ_MLKEM NETBIRD_PQ_MLKEM_STRICT NETBIRD_ACCEPT_DNS \
+        NETBIRD_ACCEPT_CLIENT_ROUTES ENABLE_DNS_RECURSIVE \
+        ALLOW_EXTERNAL_RECURSIVE_ACCESS ENABLE_METRICS DROP_CAPS \
+        OPENVPN_DROP_PRIVILEGES ALLOW_EXTERNAL_PROXY_ACCESS \
+        ALLOW_UNAUTHENTICATED_EXTERNAL_PROXY PROXY_ALLOW_PRIVATE_NETWORKS \
+        COLLECT_REAL_IP OPENVPN_ENABLED WIREGUARD_ENABLED; do
+        case "${!_v,,}" in
+            true|1|yes) printf -v "$_v" '%s' true ;;
+            false|0|no) printf -v "$_v" '%s' false ;;
+        esac
+    done
 
     # Global maps/counters must be initialized for strict mode (set -u).
     declare -gA SERVICE_PIDS

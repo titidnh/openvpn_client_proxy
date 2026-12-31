@@ -32,7 +32,7 @@ wg_get_value() {
 # Starts the WireGuard tunnel from $VPN_DIR/wg0.conf.
 # Returns 0 if the wg0 interface is up with an IP address.
 start_wireguard() {
-    local conf="${VPN_DIR}/wg0.conf"
+    local conf="${VPN_CONF:-${VPN_DIR}/wg0.conf}"
 
     log_json INFO "start_wireguard" "Starting WireGuard" "conf=${conf}"
 

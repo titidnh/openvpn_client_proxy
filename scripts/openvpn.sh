@@ -23,9 +23,11 @@ init_environment
 # Configuration
 # ===========================================================================
 
-# OpenVPN configuration directory and file
-dir="${DEFAULT_VPN_DIR}"
-conf="${dir}/vpn.conf"
+# OpenVPN configuration directory and file. VPN_CONF is selected and
+# preflighted by init_environment, while the --cd directory keeps relative
+# certificate and auth paths anchored to the mounted profile.
+conf="${VPN_CONF:-${DEFAULT_VPN_DIR}/vpn.conf}"
+dir="$(dirname "$conf")"
 
 # Check that the configuration file exists
 if [ ! -f "$conf" ]; then

@@ -32,14 +32,8 @@ jobs:
       - name: OpenVPN remote parser tests
         run: CODE="$GITHUB_WORKSPACE" bash tests/parse_tests.sh
 
-      - name: Security regression tests
-        run: bats tests/security_regression.bats
-
-      # tests/dns_from_vpn.bats (PR #24) had been left out of this list;
-      # tests/openvpn.bats guards the openvpn.sh launch regression fixed
-      # alongside it (orphan fragments after the DNS_FROM_VPN block).
-      - name: Legacy bats suite
-        run: bats tests/common.bats tests/dns_blocklist.bats tests/dns_from_vpn.bats tests/dns_runtime.bats tests/dot.bats tests/firewall.bats tests/openvpn.bats tests/recursive_dns.bats
+      - name: Complete Bats suite
+        run: bats tests/*.bats
 
   build-and-push:
     needs: checks

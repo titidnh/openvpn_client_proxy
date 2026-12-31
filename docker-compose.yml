@@ -37,9 +37,12 @@ services:
     env_file:
       - path: .env
         required: false
-    # Example (keep commented): mount a Docker secret and map it to PROXY_PASS_FILE.
+    # Optional Docker secrets (keep these lines commented unless the matching
+    # files exist). Their *_FILE variables are documented in .env.example.
     # secrets:
     #   - proxy_pass
+    #   - tailscale_authkey
+    #   - netbird_setup_key
     
     # ===================================================================
     # Runtime hardening (security review 2026-10)
@@ -195,6 +198,7 @@ services:
       # No proxy authentication
       PROXY_USER: "${PROXY_USER:-}"
       PROXY_PASS: "${PROXY_PASS:-}"
+      PROXY_PASS_FILE: "${PROXY_PASS_FILE:-}"
       
       # Optional features
       ENABLE_METRICS: "${ENABLE_METRICS:-false}"
@@ -306,12 +310,16 @@ services:
       SKIP_HEALTHCHECK_FIRST_MINUTES: "2"
       TAILSCALE_RUN_DIR: "/var/lib/tailscale"
       TAILSCALE_HOSTNAME: "${TAILSCALE_HOSTNAME:-openvpn-proxy}"
+      TAILSCALE_AUTHKEY: "${TAILSCALE_AUTHKEY:-}"
+      TAILSCALE_AUTHKEY_FILE: "${TAILSCALE_AUTHKEY_FILE:-}"
       TAILSCALE_ACCEPT_ROUTES: "${TAILSCALE_ACCEPT_ROUTES:-false}"
       TAILSCALE_ADVERTISE_EXIT_NODE: "${TAILSCALE_ADVERTISE_EXIT_NODE:-false}"
       TAILSCALE_FLAGS: "${TAILSCALE_FLAGS:-}"
       # Default true: tailscaled starts with --no-logs-no-support (no debug
       # log uploads to log.tailscale.com, technical support disclaimed).
       TAILSCALE_NO_LOGS_NO_SUPPORT: "${TAILSCALE_NO_LOGS_NO_SUPPORT:-true}"
+      NETBIRD_SETUP_KEY: "${NETBIRD_SETUP_KEY:-}"
+      NETBIRD_SETUP_KEY_FILE: "${NETBIRD_SETUP_KEY_FILE:-}"
 
 # Volumes for persistent data
 volumes:
@@ -324,9 +332,13 @@ volumes:
   unbound-anchor:
     # DNSSEC root anchor (root.key) and RFC 5011 state - persists across recreations
 
-# Example (keep commented): Docker secret source used by PROXY_PASS_FILE above.
+# Docker secret sources for the optional service secrets above.
 # secrets:
 #   proxy_pass:
 #     file: ./secrets/proxy_pass.txt
+#   tailscale_authkey:
+#     file: ./secrets/tailscale_authkey.txt
+#   netbird_setup_key:
+#     file: ./secrets/netbird_setup_key.txt
 
 
