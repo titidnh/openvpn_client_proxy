@@ -37,11 +37,10 @@ The findings below were fixed in PR security/hardening-2026-10.
 
 ## 4. Remaining recommendations (backlog)
 
-1. **Legacy Bats (Q1)**: the legacy suite (tests/common.bats, dns_blocklist,
-   dns_runtime, dot, firewall) is continue-on-error because some tests are
-   broken. Fix it and make it blocking.
-   **Fixed (October 2026)**: the suite is fixed (40 failures → 0) and
-   made blocking in the CI.
+1. **Complete Bats suite**:
+   **Fixed (October 2026)**: every `tests/*.bats` file runs as one blocking
+   CI step (`bats tests/*.bats`); newly added Bats files cannot be omitted
+   accidentally.
 2. **wg0.conf**: the /vpn mount is read-only, but its permissions
    depend on the host. Document "chmod 600 ./vpn/wg0.conf" — the private
    key is in clear text there.

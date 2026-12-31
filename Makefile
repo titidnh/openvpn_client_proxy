@@ -184,6 +184,9 @@ test:
 	@test -x scripts/healthcheck.sh && echo "✓ scripts/healthcheck.sh is executable" || exit 1
 	@test -x scripts/openvpn.sh && echo "✓ scripts/openvpn.sh is executable" || exit 1
 	@echo ""
+	@echo "4. Running the complete Bats suite..."
+	bats tests/*.bats
+	@echo ""
 	@echo "All tests passed!"
 
 .PHONY: lint

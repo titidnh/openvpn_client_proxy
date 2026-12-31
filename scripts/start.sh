@@ -923,7 +923,13 @@ check_runtime_writability() {
 # Entry point
 # ===========================================================================
 
-init_environment
+if ! init_environment; then
+    exit 1
+fi
+
+if ! validate_startup; then
+    exit 1
+fi
 
 check_runtime_writability
 

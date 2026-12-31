@@ -271,9 +271,15 @@ leaky_dns_rules() {
 
 @test "WG: warns when wg0.conf is readable by group/others" {
     export VPN_DIR="$BATS_TEST_TMPDIR"
+    export VPN_CONF="$VPN_DIR/wg0.conf"
     source "$REPO/lib/wireguard.sh" 2>/dev/null
     printf '[Interface]\n' > "$VPN_DIR/wg0.conf"
     chmod 644 "$VPN_DIR/wg0.conf"
+    local mode
+    mode=$(stat -c '%a' "$VPN_DIR/wg0.conf")
+    if [ "${mode: -2}" = "00" ]; then
+        skip "filesystem does not preserve group/other permission bits"
+    fi
     command_exists() { return 1; }
     run start_wireguard
     [[ "$output" == *"readable by group/others"* ]]
@@ -281,9 +287,15 @@ leaky_dns_rules() {
 
 @test "WG: no warning when wg0.conf is 600" {
     export VPN_DIR="$BATS_TEST_TMPDIR"
+    export VPN_CONF="$VPN_DIR/wg0.conf"
     source "$REPO/lib/wireguard.sh" 2>/dev/null
     printf '[Interface]\n' > "$VPN_DIR/wg0.conf"
     chmod 600 "$VPN_DIR/wg0.conf"
+    local mode
+    mode=$(stat -c '%a' "$VPN_DIR/wg0.conf")
+    if [ "${mode: -2}" != "00" ]; then
+        skip "filesystem does not preserve POSIX mode 600"
+    fi
     command_exists() { return 1; }
     run start_wireguard
     [[ "$output" != *"readable by group/others"* ]]

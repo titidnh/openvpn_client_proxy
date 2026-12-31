@@ -331,6 +331,12 @@ To change the listening port, set the `PROXY_PORT` environment variable and upda
 
 All variables are optional. Defaults match a plain OpenVPN-only setup.
 
+At startup, the entrypoint validates variable types and VPN modes, incompatible
+combinations, proxy/DNS/metrics listener collisions, the selected
+OpenVPN/WireGuard profile, referenced OpenVPN files, and optional mounted
+files. Invalid configuration fails before services or firewall rules start and
+reports the specific value or path in the JSON log.
+
 | Variable | Default | Description |
 |---|---|---|
 | `DNS_SERVER_1` | `94.140.14.14` | Primary upstream DNS resolver (AdGuard Default — ads only). Set to any IPv4 address. |
@@ -341,8 +347,10 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `PROXY_PORT` | `3128` | TCP port for the HTTP proxy. **Without auth:** Privoxy listens on `0.0.0.0:PROXY_PORT`. **With auth:** Privoxy listens internally on `127.0.0.1:PROXY_PORT+1` and tinyproxy fronts on `0.0.0.0:PROXY_PORT`. Example: `PROXY_PORT=8080` → tinyproxy `0.0.0.0:8080` → Privoxy `127.0.0.1:8081`. |
 | `PROXY_USER` | *(empty)* | Username for HTTP Basic Auth on the proxy. Both `PROXY_USER` and `PROXY_PASS` must be set to activate auth. |
 | `PROXY_PASS` | *(empty)* | Password for HTTP Basic Auth (tinyproxy `BasicAuth`). **Only `[A-Za-z0-9._-]` characters are accepted** — tinyproxy rejects passwords containing spaces or special characters like `! @ $ : / , ;` (the container fails fast with an explicit error). For arbitrary passwords, front the proxy with Squid/3proxy instead. |
+| `PROXY_PASS_FILE` | *(empty)* | Path to a readable file containing `PROXY_PASS` (typically `/run/secrets/proxy_pass`). The file value overrides `PROXY_PASS` and the secret is not exported to child processes. |
 | `ENABLE_TAILSCALE` | `false` | Set to `true` to start `tailscaled` at container startup. |
 | `TAILSCALE_AUTHKEY` | *(empty)* | Pre-auth key for non-interactive `tailscale up`. |
+| `TAILSCALE_AUTHKEY_FILE` | *(empty)* | Path to a readable Docker secret containing the Tailscale auth key. Overrides `TAILSCALE_AUTHKEY`. |
 | `TAILSCALE_FLAGS` | *(empty)* | Extra flags appended verbatim to `tailscale up`. |
 | `TAILSCALE_ACCEPT_ROUTES` | `false` | Pass `--accept-routes` to `tailscale up`. |
 | `TAILSCALE_HOSTNAME` | `openvpn-client-proxy` | Hostname registered in Tailscale (`--hostname`). |
@@ -350,12 +358,13 @@ All variables are optional. Defaults match a plain OpenVPN-only setup.
 | `TAILSCALE_NO_LOGS_NO_SUPPORT` | `true` | Pass `--no-logs-no-support` to `tailscaled` by default: no debug log uploads to `log.tailscale.com`, technical support disclaimed. Debug logs stay local (`/var/log/tailscaled.log`). Set to `false` to restore the upstream default. See [Client log uploads](#client-log-uploads-tailscale_no_logs_no_support). |
 | `ENABLE_NETBIRD` | `false` | Set to `true` to start the [NetBird](https://netbird.io) mesh VPN client (foreground daemon) once the VPN tunnel is healthy. |
 | `NETBIRD_SETUP_KEY` | *(empty)* | NetBird setup key for unattended peer registration. Passed to the client via its environment (`NB_SETUP_KEY`) — never on the command line. |
+| `NETBIRD_SETUP_KEY_FILE` | *(empty)* | Path to a readable Docker secret containing the NetBird setup key. Overrides `NETBIRD_SETUP_KEY`. |
 | `NETBIRD_MANAGEMENT_URL` | *(empty)* | Management URL for **self-hosted** NetBird (e.g. `https://netbird.example.com:443`). Empty = NetBird cloud (`https://api.netbird.io:443`). |
 | `NETBIRD_FLAGS` | *(empty)* | Extra flags appended verbatim to `netbird up` (e.g. `--extra-dns-labels vpc1`). |
 | `NETBIRD_ACCEPT_DNS` | `false` | By default the image appends `--disable-dns` so dnsmasq stays the single resolver (DNS leak protection, blocklist, kill switch). Set `true` only for mesh DNS routes configured in the NetBird management — NetBird then manages `/etc/resolv.conf` and overrides the local resolver by design. |
 | `NETBIRD_ACCEPT_CLIENT_ROUTES` | `false` | By default the image appends `--disable-client-routes` so mesh network routes (e.g. a `0.0.0.0/0` exit node from a routing peer) cannot hijack the VPN tunnel default route. Set `true` only when this container must consume mesh network routes. |
 | `NETBIRD_PQ_MLKEM` | `false` | Set to `true` to pass `--enable-pq-mlkem` to `netbird up`: experimental ML-KEM post-quantum key exchange (see [Post-quantum tunnel encryption (opt-in)](#post-quantum-tunnel-encryption-opt-in)). |
-| `NETBIRD_PQ_MLKEM_STRICT` | `false` | Set to `true` to additionally pass `--pq-mlkem-strict` (no traffic to a peer until the post-quantum key is established). Requires `NETBIRD_PQ_MLKEM=true`; ignored with a WARN otherwise. |
+| `NETBIRD_PQ_MLKEM_STRICT` | `false` | Set to `true` to additionally pass `--pq-mlkem-strict` (no traffic to a peer until the post-quantum key is established). Requires `NETBIRD_PQ_MLKEM=true`; otherwise startup validation fails. |
 | `NETBIRD_DATA_DIR` | `/var/lib/netbird` | NetBird state directory — mount it as a volume to persist the peer identity between container recreations. |
 | `ENABLE_DOT` | `false` | Set to `true` to enable DNS-over-TLS. All DNS queries are routed through a local `unbound` instance that forwards to DoT upstream servers on port 853. Plain DNS port 53 egress is blocked. |
 | `DOT_DNS_SERVERS` | `tls://dns.adguard-dns.com` | Space or comma-separated list of DoT/DoH servers. Format: `tls://hostname` or `https://hostname`. Used only when `ENABLE_DOT=true`. |
@@ -1094,7 +1103,7 @@ docker run \
   --cap-add=NET_ADMIN \
   --device /dev/net/tun \
   -e PROXY_USER="alice" \
-  -e PROXY_PASS="s3cr3t!" \
+  -e PROXY_PASS="s3cr3t" \
   -e PROXY_PORT="3128" \
   -v ./vpn:/vpn:ro \
   -p 3128:3128 \
@@ -1106,7 +1115,7 @@ Or in Docker Compose:
 ```yaml
 environment:
   PROXY_USER: "alice"
-  PROXY_PASS: "s3cr3t!"
+  PROXY_PASS: "s3cr3t"
   PROXY_PORT: "3128"
 ```
 
@@ -1114,14 +1123,14 @@ environment:
 
 ```bash
 # curl
-curl --proxy http://alice:s3cr3t!@127.0.0.1:3128 https://api.ipify.org
+curl --proxy http://alice:s3cr3t@127.0.0.1:3128 https://api.ipify.org
 
 # wget
-http_proxy=http://alice:s3cr3t!@127.0.0.1:3128 wget -qO- https://api.ipify.org
+http_proxy=http://alice:s3cr3t@127.0.0.1:3128 wget -qO- https://api.ipify.org
 
 # Environment variables
-export HTTP_PROXY="http://alice:s3cr3t!@127.0.0.1:3128"
-export HTTPS_PROXY="http://alice:s3cr3t!@127.0.0.1:3128"
+export HTTP_PROXY="http://alice:s3cr3t@127.0.0.1:3128"
+export HTTPS_PROXY="http://alice:s3cr3t@127.0.0.1:3128"
 ```
 
 > ⚠️ HTTP Basic Auth transmits credentials in base64 (not encrypted). Always combine with a network-level control (localhost binding, Docker internal network) in production. Use a strong, unique password.
@@ -1135,6 +1144,35 @@ To avoid passing secrets as plain environment variables, use file-based inputs:
 - `NETBIRD_SETUP_KEY_FILE`
 
 Each variable must point to a readable file containing only the secret value. Restrict file permissions, for example: `chmod 600 /path/to/secret.txt`.
+
+With Docker Compose, create the source files and uncomment the matching service
+`secrets:` entries and top-level definitions in `docker-compose.yml`:
+
+```yaml
+services:
+  openvpn-proxy:
+    secrets:
+      - proxy_pass
+      - tailscale_authkey
+      - netbird_setup_key
+    environment:
+      PROXY_PASS_FILE: /run/secrets/proxy_pass
+      TAILSCALE_AUTHKEY_FILE: /run/secrets/tailscale_authkey
+      NETBIRD_SETUP_KEY_FILE: /run/secrets/netbird_setup_key
+
+secrets:
+  proxy_pass:
+    file: ./secrets/proxy_pass.txt
+  tailscale_authkey:
+    file: ./secrets/tailscale_authkey.txt
+  netbird_setup_key:
+    file: ./secrets/netbird_setup_key.txt
+```
+
+For `docker run`, mount each file directly and pass its container path with the
+corresponding `*_FILE` variable. If both the direct value and its `_FILE`
+counterpart are present, the file wins. Missing, unreadable or empty secret
+files fail startup rather than silently falling back to an environment value.
 
 ### Without authentication — hardening options
 
@@ -1412,7 +1450,8 @@ The pinned **NetBird 0.86.1** ships the native, opt-in **ML-KEM key exchange** t
   # NETBIRD_FLAGS="--enable-pq-mlkem --pq-mlkem-strict"
   ```
 
-`NETBIRD_PQ_MLKEM_STRICT=true` without `NETBIRD_PQ_MLKEM=true` has no effect (upstream applies strict only while ML-KEM is enabled); the supervisor logs a WARN and skips the flag.
+`NETBIRD_PQ_MLKEM_STRICT=true` without `NETBIRD_PQ_MLKEM=true` is rejected by
+startup validation because the strict flag is invalid without ML-KEM.
 
 - **Both peers must run NetBird >= 0.85.0.** Peers in off mode keep working with each other and with permissive peers, but not with strict peers; enable strict only once every peer it must reach runs ML-KEM.
 - Enabling ML-KEM turns the deprecated **Rosenpass** (`--enable-rosenpass`, deprecated upstream since v0.82.0) off on that peer; the two exchanges cannot run at the same time.
@@ -1488,7 +1527,7 @@ services:
       - "3128:3128"   # safe to expose publicly — auth required
     environment:
       PROXY_USER: "alice"
-      PROXY_PASS: "s3cr3t!"
+      PROXY_PASS: "s3cr3t"
       DNS_SERVER_1: "94.140.14.14"
       DNS_SERVER_2: "94.140.15.15"
 ```
@@ -1611,7 +1650,7 @@ services:
 
       # Proxy auth
       PROXY_USER: "alice"
-      PROXY_PASS: "s3cr3t!"
+      PROXY_PASS: "s3cr3t"
 
       # Metrics
       ENABLE_METRICS: "true"
@@ -1652,7 +1691,7 @@ services:
       TAILSCALE_HOSTNAME: "my-vpn-exit-node"
       TAILSCALE_ADVERTISE_EXIT_NODE: "true"
       PROXY_USER: "alice"
-      PROXY_PASS: "s3cr3t!"
+      PROXY_PASS: "s3cr3t"
       DNS_SERVER_1: "94.140.14.14"
       DNS_SERVER_2: "94.140.15.15"
 
@@ -1690,8 +1729,8 @@ services:
       HTTP_PROXY: "http://vpn_proxy:3128"
       HTTPS_PROXY: "http://vpn_proxy:3128"
       # With auth:
-      # HTTP_PROXY: "http://alice:s3cr3t!@vpn_proxy:3128"
-      # HTTPS_PROXY: "http://alice:s3cr3t!@vpn_proxy:3128"
+      # HTTP_PROXY: "http://alice:s3cr3t@vpn_proxy:3128"
+      # HTTPS_PROXY: "http://alice:s3cr3t@vpn_proxy:3128"
     command: ["curl", "-s", "https://api.ipify.org"]
 ```
 
@@ -1753,7 +1792,7 @@ If authentication is enabled (`PROXY_USER` + `PROXY_PASS`), include the credenti
 curl --proxy http://127.0.0.1:3128 https://api.ipify.org
 
 # With auth
-curl --proxy http://alice:s3cr3t!@127.0.0.1:3128 https://api.ipify.org
+curl --proxy http://alice:s3cr3t@127.0.0.1:3128 https://api.ipify.org
 ```
 
 ### wget
@@ -1764,8 +1803,8 @@ http_proxy=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128 \
   wget -qO- https://api.ipify.org
 
 # With auth
-http_proxy=http://alice:s3cr3t!@127.0.0.1:3128 \
-https_proxy=http://alice:s3cr3t!@127.0.0.1:3128 \
+http_proxy=http://alice:s3cr3t@127.0.0.1:3128 \
+https_proxy=http://alice:s3cr3t@127.0.0.1:3128 \
   wget -qO- https://api.ipify.org
 ```
 
@@ -1791,7 +1830,7 @@ If auth is enabled, Firefox will prompt for credentials on first use.
 import requests
 
 proxies = {
-    "http":  "http://127.0.0.1:3128",       # or http://alice:s3cr3t!@127.0.0.1:3128
+    "http":  "http://127.0.0.1:3128",       # or http://alice:s3cr3t@127.0.0.1:3128
     "https": "http://127.0.0.1:3128",
 }
 
@@ -1945,7 +1984,7 @@ nc -zv 192.168.1.100 3128
 Auth is enabled but credentials are missing from the proxy URL. Add `user:pass@` to the URL:
 
 ```sh
-curl --proxy http://alice:s3cr3t!@127.0.0.1:3128 https://api.ipify.org
+curl --proxy http://alice:s3cr3t@127.0.0.1:3128 https://api.ipify.org
 ```
 
 Verify the auth proxy started correctly:
@@ -2233,10 +2272,10 @@ Check that `ENABLE_NETBIRD=true` and either a valid `NETBIRD_SETUP_KEY` or a per
 
 | Idea | Status |
 |---|---|
-| Docker secrets support | 💡 Read `PROXY_PASS` / `TAILSCALE_AUTHKEY` from `/run/secrets/` to avoid secrets in `docker inspect` |
+| Docker secrets support | ✅ Implemented — `PROXY_PASS_FILE`, `TAILSCALE_AUTHKEY_FILE`, `NETBIRD_SETUP_KEY_FILE` |
 | ARM32v7 support | ✅ Implemented — `linux/arm/v7` published by CI |
 | Healthcheck via DoT | 💡 Verify the full resolver chain (dnsmasq → unbound) when DoT is enabled |
-| Config validation at startup | 💡 Pre-flight check on all env vars with fast-fail and clear error messages |
+| Config validation at startup | ✅ Implemented — variables, VPN modes, mounts, incompatibilities and port collisions |
 
 ### 🌐 Proxy Features
 
