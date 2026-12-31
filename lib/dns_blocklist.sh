@@ -221,10 +221,11 @@ compile_blocklists() {
     local tmp_dnsmasq
     tmp_dnsmasq=$(temp_file "blocklist_dnsmasq")
 
-    awk '{
-        print "address=/" $0 "/0.0.0.0"
-        print "address=/" $0 "/::"
-    }' "$tmp_final" > "$tmp_dnsmasq"
+    # dnsmasq understands "address=/domain/#" as a dual-stack sinkhole
+    # (A + AAAA) with a single rule. This cuts the compiled rule count by ~2x
+    # versus emitting separate 0.0.0.0 and :: entries, and noticeably lowers
+    # dnsmasq memory usage on large blocklists.
+    awk '{ print "address=/" $0 "/#" }' "$tmp_final" > "$tmp_dnsmasq"
 
     mv -f "$tmp_dnsmasq" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
     chmod 0644 "$DNS_BLOCKLIST_COMPILED_DNSMASQ" 2>/dev/null || true

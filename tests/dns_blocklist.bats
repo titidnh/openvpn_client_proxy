@@ -117,9 +117,9 @@ EOF
     
     # Check dnsmasq format output
     [ -f "$DNS_BLOCKLIST_COMPILED_DNSMASQ" ]
-    grep -q "address=/ads.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/tracker.test.org/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/malware.net/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/tracker.test.org/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/malware.net/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 @test "compile_blocklists parses adblock format correctly" {
@@ -138,9 +138,9 @@ EOF
     [ "$status" -eq 0 ]
     
     [ -f "$DNS_BLOCKLIST_COMPILED_DNSMASQ" ]
-    grep -q "address=/ads.doubleclick.net/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/google-analytics.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/tracking-pixel.org/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.doubleclick.net/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/google-analytics.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/tracking-pixel.org/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 @test "compile_blocklists parses raw domain list format" {
@@ -160,8 +160,8 @@ EOF
     [ "$status" -eq 0 ]
     
     [ -f "$DNS_BLOCKLIST_COMPILED_DNSMASQ" ]
-    grep -q "address=/ads.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/suspicious.link/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/suspicious.link/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 @test "compile_blocklists respects allowlist exclusions" {
@@ -182,9 +182,9 @@ EOF
     [ "$status" -eq 0 ]
     
     [ -f "$DNS_BLOCKLIST_COMPILED_DNSMASQ" ]
-    grep -q "address=/ads.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    ! grep -q "address=/trusted.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    ! grep -q "address=/cdn.trusted.org/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    ! grep -q "address=/trusted.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    ! grep -q "address=/cdn.trusted.org/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 @test "compile_blocklists rejects too-small compilations" {
@@ -266,9 +266,9 @@ EOF
     
     [ -f "$DNS_BLOCKLIST_COMPILED_DNSMASQ" ]
     # Verify all formats were parsed
-    grep -q "address=/ads.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/tracker.net/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/malware.org/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/tracker.net/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/malware.org/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 @test "compile_blocklists normalizes domain case to lowercase" {
@@ -287,9 +287,9 @@ EOF
     [ "$status" -eq 0 ]
     
     [ -f "$DNS_BLOCKLIST_COMPILED_DNSMASQ" ]
-    grep -q "address=/ads.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/tracker.net/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/malware.org/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/tracker.net/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/malware.org/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 @test "compile_blocklists deduplicates domains" {
@@ -310,8 +310,8 @@ EOF
     
     # Count occurrences of ads.example.com
     local count=$(grep -c "ads.example.com" "$DNS_BLOCKLIST_COMPILED_DNSMASQ" || echo 0)
-    # Should appear twice (one for IPv4, one for IPv6 in dnsmasq format)
-    [ "$count" -eq 2 ]
+    # Single dual-stack rule via "address=/domain/#"
+    [ "$count" -eq 1 ]
 }
 
 @test "compile_blocklists excludes invalid domains" {
@@ -332,8 +332,8 @@ EOF
     [ "$status" -eq 0 ]
     
     # Valid domains should be included
-    grep -q "address=/ads.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/validdomain123.org/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/validdomain123.org/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 # ============================================================================
@@ -358,9 +358,9 @@ INNER_EOF
     [ "$status" -eq 0 ]
 
     [ -f "$DNS_BLOCKLIST_COMPILED_DNSMASQ" ]
-    grep -q "address=/ads.example.com/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/tracker.test.org/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
-    grep -q "address=/malware.net/0.0.0.0" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/ads.example.com/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/tracker.test.org/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
+    grep -q "address=/malware.net/#" "$DNS_BLOCKLIST_COMPILED_DNSMASQ"
 }
 
 @test "compile_blocklists logs rule count per list with source URL" {
