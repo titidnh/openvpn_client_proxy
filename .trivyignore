@@ -37,3 +37,10 @@ CVE-2026-97048
 CVE-2026-97049
 CVE-2026-97050
 CVE-2026-97053
+
+# NetBird 0.86.1 is the latest stable release and still embeds
+# github.com/grpc-ecosystem/grpc-gateway/v2 v2.26.3, affected by
+# CVE-2026-37236. The fixed upstream package is v2.29.0, but 0.86.1 has
+# not incorporated it. Remove this entry at the next NetBird release that
+# ships grpc-gateway/v2 >= 2.29.0, then re-scan. Revoir 2027-01.
+CVE-2026-37236
