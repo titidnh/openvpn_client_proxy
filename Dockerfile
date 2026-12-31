@@ -183,7 +183,8 @@ RUN id tinyproxy >/dev/null 2>&1 || (addgroup -S tinyproxy && adduser -S -G tiny
 #   - tinyproxy for optional proxy authentication (native CONNECT + 407)
 #   - socat for the metrics server (better than nc for the fallback)
 # ---------------------------------------------------------------------------
-RUN apk add --no-cache \
+RUN apk upgrade --no-cache \
+ && apk add --no-cache \
       bash \
       bind-tools \
       ca-certificates \
