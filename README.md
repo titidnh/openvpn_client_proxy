@@ -650,7 +650,7 @@ docker exec <container> cat /run/vpn-pushed-dns
 
 ## DNS Blocklist (Optional)
 
-DNS-level blocklisting adds an extra layer of protection by sinkhole-blocking known ad/tracking/malware domains at the DNS level. Instead of returning the real IP address, dnsmasq/unbound returns a local IP (usually `127.0.0.1` or `0.0.0.0`), causing client requests to the blocked domain to fail immediately.
+DNS-level blocklisting adds an extra layer of protection by sinkhole-blocking known ad/tracking/malware domains at the DNS level. Instead of returning the real IP address, dnsmasq/unbound returns a local sinkhole response (`address=/domain/#` in dnsmasq, equivalent to blocking both A and AAAA), causing client requests to the blocked domain to fail immediately.
 
 ### Architecture with DNS Blocklist enabled
 
@@ -1400,7 +1400,7 @@ Mount `/var/lib/netbird` so the peer doesn't re-register on every container recr
 
 ### Post-quantum tunnel encryption (opt-in)
 
-The pinned **NetBird 0.85.1** ships the native, opt-in **ML-KEM key exchange** that upstream announced as the replacement for Rosenpass: the peers derive the WireGuard pre-shared key from a hybrid **X25519 + ML-KEM-1024** exchange (about 3.2 KB, rotated at every WireGuard rekey), so traffic recorded today cannot be decrypted later by a quantum computer as long as either primitive holds. It is still **experimental and off by default**; enable it with the dedicated environment variables (validated booleans appended to `netbird up` by the supervisor), or equivalently through raw `NETBIRD_FLAGS`:
+The pinned **NetBird 0.86.1** ships the native, opt-in **ML-KEM key exchange** that upstream announced as the replacement for Rosenpass: the peers derive the WireGuard pre-shared key from a hybrid **X25519 + ML-KEM-1024** exchange (about 3.2 KB, rotated at every WireGuard rekey), so traffic recorded today cannot be decrypted later by a quantum computer as long as either primitive holds. It is still **experimental and off by default**; enable it with the dedicated environment variables (validated booleans appended to `netbird up` by the supervisor), or equivalently through raw `NETBIRD_FLAGS`:
   ```sh
   # permissive: the tunnel comes up right away and switches to the post-quantum
   # key once the exchange completes; peers without ML-KEM keep working
@@ -1420,7 +1420,7 @@ The pinned **NetBird 0.85.1** ships the native, opt-in **ML-KEM key exchange** t
 - As with Tailscale, this concerns the **mesh overlay** only; the VPN provider tunnel itself uses classical cryptography.
 ### Telemetry and anonymous metrics
 
-The NetBird client pinned in this image (0.85.1) ships **no client-side telemetry**:
+The NetBird client pinned in this image (0.86.1) ships **no client-side telemetry**:
 
 - Its only metrics feature, `--enable-local-metrics`, is opt-in (off by default) and listens on the container's loopback by default: a local Prometheus scrape of connection state (peers, latency, P2P vs relay), never an upload.
 - The usage counters NetBird calls *anonymous metrics* (number of peers, rules, OS distribution; no IP addresses) are produced by the **management service**, not the client. On a self-hosted deployment, disable them on the management container with `--disable-anonymous-metrics=true`; on the NetBird cloud they cannot be turned off from a peer.
@@ -2093,7 +2093,9 @@ If the compiled blocklist is very large (>100MB), consider:
    DNS_BLOCKLIST_URLS: "https://adaway.org/hosts.txt"
    ```
 
-2. **Increase container memory**:
+2. **Use dnsmasq-format sources when available** (`local=/domain/` lists such as HaGeZi dnsmasq): they parse faster and avoid extra conversion overhead.
+
+3. **Increase container memory**:
    ```yaml
    deploy:
      resources:
@@ -2101,7 +2103,7 @@ If the compiled blocklist is very large (>100MB), consider:
          memory: 256M
    ```
 
-3. **Monitor compiled list size**:
+4. **Monitor compiled list size**:
    ```sh
    docker exec <container> du -h /tmp/blocklist.*
    ```
