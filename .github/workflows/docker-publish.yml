@@ -39,7 +39,6 @@ jobs:
       # tests/openvpn.bats guards the openvpn.sh launch regression fixed
       # alongside it (orphan fragments after the DNS_FROM_VPN block).
       - name: Legacy bats suite
-        continue-on-error: true
         run: bats tests/common.bats tests/dns_blocklist.bats tests/dns_from_vpn.bats tests/dns_runtime.bats tests/dot.bats tests/firewall.bats tests/openvpn.bats tests/recursive_dns.bats
 
   build-and-push:
